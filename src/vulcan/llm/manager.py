@@ -1,0 +1,294 @@
+"""
+LLM Manager
+
+High-level manager for LLM enrichment stage.
+Coordinates provider selection, cache, gate, and finding assessment.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+from vulcan.llm.anthropic_provider import AnthropicProvider
+from vulcan.llm.base import LLMProviderFactory
+from vulcan.llm.cache import create_llm_cache
+from vulcan.llm.gate import LLMGate, get_llm_candidates
+from vulcan.llm.ollama_provider import OllamaProvider
+from vulcan.llm.prompts import build_user_prompt
+from vulcan.models import LLMConfig
+from vulcan.util.logging import get_logger
+
+logger = get_logger(__name__)
+
+# Register providers
+LLMProviderFactory.register("anthropic", AnthropicProvider)
+LLMProviderFactory.register("ollama", OllamaProvider)
+
+
+class LLMManager:
+    """Manages LLM enrichment for findings."""
+
+    def __init__(
+        self,
+        config: LLMConfig,
+        workspace: Any,
+        cache: Any | None = None,
+    ):
+        self.config = config
+        self.workspace = workspace
+        self.prompt_version = config.prompt_version
+
+        # Initialize cache
+        self.cache = cache or create_llm_cache(config)
+
+        # Initialize gate
+        self.gate = LLMGate(
+            max_calls=config.max_calls,
+            cache=self.cache,
+            prompt_version=self.prompt_version,
+        )
+
+        # Initialize provider
+        self.provider = self._create_provider(config)
+
+    def _create_provider(self, config: LLMConfig):
+        """Create LLM provider from config."""
+        provider_name = config.provider.value
+
+        if provider_name == "anthropic":
+            api_key = getattr(config, 'anthropic_api_key', None)
+            if not api_key:
+                raise ValueError("ANTHROPIC_API_KEY required for Anthropic provider")
+            return AnthropicProvider(
+                api_key=api_key,
+                model=config.model,
+                temperature=config.temperature,
+                max_retries=config.max_retries,
+                timeout_seconds=config.timeout_seconds,
+            )
+        elif provider_name == "ollama":
+            return OllamaProvider(
+                host=config.ollama_host,
+                model=config.model,
+                temperature=config.temperature,
+                max_retries=config.max_retries,
+                timeout_seconds=config.timeout_seconds,
+            )
+        else:
+            raise ValueError(f"Unknown LLM provider: {provider_name}")
+
+    def _build_deterministic_evidence(self, finding) -> str:
+        """Build deterministic evidence string from finding's Joern analysis."""
+        parts = []
+
+        if finding.reachability:
+            r = finding.reachability
+            if r.status.value == "reachable":
+                parts.append(f"✓ REACHABLE: Call path from entry point: {' -> '.join(r.call_path[:3])}")
+            elif r.status.value == "not_reachable":
+                parts.append("✗ NOT REACHABLE: No call path from any entry point")
+            else:
+                parts.append("? REACHABILITY UNKNOWN")
+
+        if finding.taint:
+            t = finding.taint
+            if t.status.value == "danger":
+                parts.append(f"✓ TAINTED: Source '{t.source}' flows to sink '{t.sink}' without sanitization")
+            elif t.status.value == "safe":
+                parts.append(f"✓ SANITIZED: Taint path contains sanitizers: {', '.join(t.sanitizers_found)}")
+            else:
+                parts.append("? TAINT STATUS AMBIGUOUS")
+
+        if finding.analysis_status:
+            parts.append(f"Analysis notes: {', '.join(finding.analysis_status)}")
+
+        return "\n".join(parts) if parts else "No deterministic evidence available"
+
+    async def enrich_findings(self, findings: list, has_api_key: bool = True) -> list:
+        """
+        Enrich ambiguous findings with LLM assessment.
+        
+        Args:
+            findings: List of all findings
+            has_api_key: Whether LLM API key is available
+            
+        Returns:
+            Updated findings list with LLM assessments attached
+        """
+        # Reset gate for new run
+        self.gate.reset()
+
+        # Get candidates for LLM
+        candidates = get_llm_candidates(findings, self.gate, has_api_key)
+
+        if not candidates:
+            logger.info("No findings qualify for LLM enrichment")
+            return findings
+
+        # Limit to budget
+        candidates = candidates[:self.gate.max_calls - self.gate.calls_made]
+
+        logger.info(f"Sending {len(candidates)} ambiguous findings to LLM")
+
+        # Process candidates concurrently with semaphore
+        semaphore = asyncio.Semaphore(self.config.concurrency)
+
+        async def process_finding(finding):
+            async with semaphore:
+                return await self._assess_single(finding, has_api_key)
+
+        tasks = [process_finding(f) for f in candidates]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        # Apply results
+        for i, result in enumerate(results):
+            finding = candidates[i]
+            if isinstance(result, Exception):
+                logger.error(f"LLM assessment failed for {finding.id}: {result}")
+                finding.analysis_status.append(f"llm_error:{result}")
+            elif result is not None:
+                finding.llm = result
+                finding.analysis_status.append("llm_assessed")
+                self.gate.record_call()
+            else:
+                finding.analysis_status.append("llm_failed")
+
+        logger.info(
+            f"LLM enrichment complete: {self.gate.calls_made} calls, "
+            f"{self.gate.cache_hits} cache hits, "
+            f"{self.gate.skipped_budget} skipped (budget), "
+            f"{self.gate.skipped_no_key} skipped (no key)"
+        )
+
+        return findings
+
+    async def _assess_single(self, finding, has_api_key: bool):
+        """Assess a single finding with LLM."""
+
+        # Check gate
+        if not self.gate.should_call_llm(finding, has_api_key):
+            if self.gate.calls_made >= self.gate.max_calls:
+                self.gate.record_skip_budget()
+            else:
+                self.gate.record_skip_no_key()
+            return None
+
+        # Extract code slice
+        code_slice = None
+        if hasattr(self, 'workspace') and self.workspace:
+            from vulcan.analysis import get_slice_for_llm
+            code_slice = get_slice_for_llm(finding, self.workspace)
+
+        if not code_slice:
+            code_slice = "Code slice not available"
+
+        # Build deterministic evidence
+        deterministic_evidence = self._build_deterministic_evidence(finding)
+
+        # Check cache
+        cached = self.cache.get(
+            finding_id=finding.id,
+            code_slice=code_slice,
+            model=self.config.model,
+            prompt_version=self.prompt_version,
+        )
+
+        if cached:
+            logger.debug(f"LLM cache hit for {finding.id}")
+            self.gate.record_call(cached=True)
+            self.gate.cache_hits += 1
+            return cached
+
+        # Build prompt
+        user_prompt = build_user_prompt(
+            rule_id=finding.rule_id or "",
+            category=finding.category.value,
+            severity=finding.severity,
+            raw_severity=finding.raw_severity,
+            cwe_ids=", ".join(finding.cwe_ids) if finding.cwe_ids else "",
+            file=finding.file or "",
+            line_start=finding.line_start or 0,
+            line_end=finding.line_end or 0,
+            description=finding.description or "",
+            code_slice=code_slice,
+            deterministic_evidence=deterministic_evidence,
+        )
+
+        # Call provider
+        try:
+            assessment = await self.provider.assess_finding(
+                finding=finding,
+                code_slice=code_slice,
+                deterministic_evidence=deterministic_evidence,
+                prompt_version=self.prompt_version,
+            )
+
+            # Cache result
+            self.cache.set(
+                finding_id=finding.id,
+                code_slice=code_slice,
+                model=self.config.model,
+                prompt_version=self.prompt_version,
+                assessment=assessment,
+            )
+
+            return assessment
+
+        except Exception as e:
+            logger.error(f"LLM assessment failed for {finding.id}: {e}")
+            raise
+
+    def _build_deterministic_evidence(self, finding) -> str:
+        """Build deterministic evidence string from finding's Joern analysis."""
+        parts = []
+
+        if finding.reachability:
+            r = finding.reachability
+            if r.status.value == "reachable":
+                parts.append(f"✓ REACHABLE: Call path from entry point: {' -> '.join(r.call_path[:3])}")
+            elif r.status.value == "not_reachable":
+                parts.append("✗ NOT REACHABLE: No call path from any entry point")
+            else:
+                parts.append("? REACHABILITY UNKNOWN")
+
+        if finding.taint:
+            t = finding.taint
+            if t.status.value == "danger":
+                parts.append(f"✓ TAINTED: Source '{t.source}' flows to sink '{t.sink}' without sanitization")
+            elif t.status.value == "safe":
+                parts.append(f"✓ SANITIZED: Taint path contains sanitizers: {', '.join(t.sanitizers_found)}")
+            else:
+                parts.append("? TAINT STATUS AMBIGUOUS")
+
+        if finding.analysis_status:
+            parts.append(f"Analysis notes: {', '.join(finding.analysis_status)}")
+
+        return "\n".join(parts) if parts else "No deterministic evidence available"
+
+    async def close(self):
+        """Close provider connections."""
+        if hasattr(self.provider, 'close'):
+            await self.provider.close()
+
+
+async def enrich_findings_with_llm(
+    findings: list,
+    config: Any,
+    workspace: Any,
+    cache: Any | None = None,
+) -> list:
+    """
+    Enrich findings with LLM assessments.
+    
+    Main entry point for LLM enrichment stage.
+    """
+    if not config.llm.enabled if hasattr(config.llm, 'enabled') else True:
+        logger.info("LLM enrichment disabled by config")
+        return findings
+
+    manager = LLMManager(config, workspace, cache)
+    try:
+        return await manager.enrich_findings(findings, has_api_key=True)
+    finally:
+        await manager.close()

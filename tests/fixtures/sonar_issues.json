@@ -1,0 +1,158 @@
+{
+  "issues": [
+    {
+      "key": "issue-1",
+      "rule": "python:S2076",
+      "severity": "CRITICAL",
+      "message": "Use a parameterized query instead of string formatting.",
+      "component": "vulcan:app/db.py",
+      "line": 42,
+      "textRange": {
+        "startLine": 42,
+        "endLine": 42,
+        "startOffset": 10,
+        "endOffset": 50
+      },
+      "tags": ["cwe-89", "security", "sql-injection"],
+      "type": "VULNERABILITY",
+      "impacts": [
+        {
+          "severity": "HIGH",
+          "type": "SECURITY"
+        }
+      ]
+    },
+    {
+      "key": "issue-2",
+      "rule": "python:S2076",
+      "severity": "CRITICAL",
+      "message": "Use a parameterized query instead of string formatting.",
+      "component": "vulcan:app/db.py",
+      "line": 58,
+      "textRange": {
+        "startLine": 58,
+        "endLine": 58,
+        "startOffset": 15,
+        "endOffset": 55
+      },
+      "tags": ["cwe-89", "security", "sql-injection"],
+      "type": "VULNERABILITY",
+      "impacts": [
+        {
+          "severity": "HIGH",
+          "type": "SECURITY"
+        }
+      ]
+    },
+    {
+      "key": "issue-3",
+      "rule": "python:S6771",
+      "severity": "MAJOR",
+      "message": "Subprocess is called with user-controlled input and shell=True.",
+      "component": "vulcan:app/utils.py",
+      "line": 15,
+      "textRange": {
+        "startLine": 15,
+        "endLine": 15,
+        "startOffset": 5,
+        "endOffset": 40
+      },
+      "tags": ["cwe-78", "security", "command-injection"],
+      "type": "VULNERABILITY",
+      "impacts": [
+        {
+          "severity": "HIGH",
+          "type": "SECURITY"
+        }
+      ]
+    },
+    {
+      "key": "issue-4",
+      "rule": "python:S2068",
+      "severity": "MINOR",
+      "message": "Hard-coded password.",
+      "component": "vulcan:config.py",
+      "line": 10,
+      "textRange": {
+        "startLine": 10,
+        "endLine": 10,
+        "startOffset": 0,
+        "endOffset": 30
+      },
+      "tags": ["cwe-798", "security"],
+      "type": "VULNERABILITY",
+      "impacts": [
+        {
+          "severity": "HIGH",
+          "type": "SECURITY"
+        }
+      ]
+    },
+    {
+      "key": "issue-5",
+      "rule": "python:S5332",
+      "severity": "MAJOR",
+      "message": "\"yaml.load()\" is unsafe. Use \"yaml.safe_load()\" instead.",
+      "component": "vulcan:app/dead_code.py",
+      "line": 5,
+      "textRange": {
+        "startLine": 5,
+        "endLine": 5,
+        "startOffset": 0,
+        "endOffset": 25
+      },
+      "tags": ["cwe-502", "security"],
+      "type": "VULNERABILITY",
+      "impacts": [
+        {
+          "severity": "MEDIUM",
+          "type": "SECURITY"
+        }
+      ]
+    },
+    {
+      "key": "issue-6",
+      "rule": "python:S2076",
+      "severity": "CRITICAL",
+      "message": "Use a parameterized query instead of string formatting.",
+      "component": "vulcan:app/db.py",
+      "line": 75,
+      "textRange": {
+        "startLine": 75,
+        "endLine": 75,
+        "startOffset": 0,
+        "endOffset": 40
+      },
+      "tags": ["cwe-89", "security", "sql-injection"],
+      "type": "VULNERABILITY",
+      "impacts": [
+        {
+          "severity": "HIGH",
+          "type": "SECURITY"
+        }
+      ]
+    }
+  ],
+  "hotspots": [
+    {
+      "key": "hotspot-1",
+      "ruleKey": "python:S2095",
+      "message": "Make sure that this file upload does not introduce a path traversal vulnerability.",
+      "component": "vulcan:app/files.py",
+      "line": 22,
+      "vulnerabilityProbability": "HIGH",
+      "status": "TO_REVIEW",
+      "language": "py"
+    },
+    {
+      "key": "hotspot-2",
+      "ruleKey": "python:S5332",
+      "message": "\"pickle.loads()\" is unsafe. Use a safe deserializer instead.",
+      "component": "vulcan:app/api.py",
+      "line": 30,
+      "vulnerabilityProbability": "HIGH",
+      "status": "TO_REVIEW",
+      "language": "py"
+    }
+  ]
+}

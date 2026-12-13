@@ -1,0 +1,79 @@
+# Azure Pipelines Configuration for VULCAN
+
+trigger:
+  - main
+  - develop
+
+pr:
+  - main
+  - develop
+
+schedules:
+  - cron: "0 2 * * 1"  # Weekly Monday 2 AM
+    displayName: Weekly VULCAN Scan
+    branches:
+      include:
+        - main
+        - develop
+
+variables:
+  # These should be set in Pipeline Variables (secret)
+  # SONAR_TOKEN
+  # ANTHROPIC_API_KEY
+  SONAR_ORGANIZATION: 'your-org'
+  SONAR_PROJECT_KEY: 'your-project'
+  VULCAN_MAX_LLM_CALLS: '25'
+  VULCAN_FAIL_ON: 'P1'
+
+stages:
+  - stage: SecurityScan
+    displayName: VULCAN Security Scan
+    jobs:
+      - job: VulcanScan
+        displayName: Run VULCAN
+        timeoutInMinutes: 30
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: Docker@2
+            displayName: Pull VULCAN Image
+            inputs:
+              containerRegistry: 'ghcr'
+              command: 'pull'
+              arguments: 'ghcr.io/team08/vulcan:latest'
+
+          - task: Docker@2
+            displayName: Run VULCAN Scan
+            inputs:
+              containerRegistry: 'ghcr'
+              command: 'run'
+              arguments: |
+                --rm
+                -v $(Build.SourcesDirectory):/workspace:ro
+                -v $(Build.SourcesDirectory)/vulcan-out:/output
+                -e SONAR_TOKEN=$(SONAR_TOKEN)
+                -e ANTHROPIC_API_KEY=$(ANTHROPIC_API_KEY)
+                -e SONAR_ORGANIZATION=$(SONAR_ORGANIZATION)
+                -e SONAR_PROJECT_KEY=$(SONAR_PROJECT_KEY)
+                -e VULCAN_MAX_LLM_CALLS=$(VULCAN_MAX_LLM_CALLS)
+                -e VULCAN_FAIL_ON=$(VULCAN_FAIL_ON)
+                ghcr.io/team08/vulcan:latest scan
+
+          - task: PublishBuildArtifacts@1
+            displayName: Publish VULCAN Reports
+            condition: always()
+            inputs:
+              pathToPublish: '$(Build.SourcesDirectory)/vulcan-out'
+              artifactName: 'vulcan-reports'
+              publishLocation: 'Container'
+
+          - task: PublishBuildArtifacts@1
+            displayName: Publish SARIF (Future)
+            condition: always()
+            inputs:
+              pathToPublish: '$(Build.SourcesDirectory)/vulcan-out/report.sarif'
+              artifactName: 'vulcan-sarif'
+              publishLocation: 'Container'
+            # TODO: Enable when SARIF export is implemented
+            # Continue on error since SARIF may not exist yet
+            continueOnError: true

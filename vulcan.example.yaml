@@ -1,0 +1,164 @@
+# VULCAN Example Configuration
+# Copy to vulcan.yaml and customize
+
+# =============================================================================
+# Scanner Configuration
+# =============================================================================
+
+# Enable/disable Trivy SCA scanning
+enable_trivy: true
+
+# Paths to exclude from Trivy scan (relative to workspace root)
+trivy_exclude_paths:
+  - "tests/"
+  - "demo-repo/"
+  - "*.lock"
+  - "node_modules/"
+  - ".git/"
+  - "venv/"
+  - "__pycache__/"
+
+# Enable/disable SonarCloud SAST scanning
+enable_sonarcloud: true
+
+# SonarCloud project configuration (can also be set via env vars)
+# sonar_project_key: "your-project-key"
+# sonar_organization: "your-org"
+# sonar_host_url: "https://sonarcloud.io"
+
+# =============================================================================
+# Language Configuration
+# =============================================================================
+
+# Primary language for Joern analysis (python, javascript, java, etc.)
+language: "python"
+
+# Custom language profile path (optional)
+# language_profile: "joern/profiles/custom.yaml"
+
+# =============================================================================
+# Scoring Configuration
+# =============================================================================
+
+# Component weights for composite scoring (must sum to 1.0 when all applicable)
+scoring_weights:
+  severity: 0.35
+  epss: 0.20
+  reachability: 0.25
+  taint: 0.20
+
+# Priority tier thresholds
+tier_thresholds:
+  p1_min: 75
+  p2_min: 50
+  p3_min: 25
+
+# =============================================================================
+# LLM Configuration
+# =============================================================================
+
+llm:
+  # Provider: anthropic or ollama
+  provider: "anthropic"
+
+  # Model name (Anthropic: claude-3-5-sonnet-latest, Ollama: llama3.1, etc.)
+  model: "claude-3-5-sonnet-latest"
+
+  # Maximum LLM calls per scan (budget cap)
+  max_calls: 25
+
+  # Temperature (0 = deterministic)
+  temperature: 0.0
+
+  # Max retries on invalid JSON response
+  max_retries: 2
+
+  # Per-call timeout in seconds
+  timeout_seconds: 60
+
+  # Concurrent LLM calls
+  concurrency: 3
+
+  # Prompt version (increment when prompt changes to invalidate cache)
+  prompt_version: "1.0"
+
+  # Ollama host (for local development)
+  ollama_host: "http://host.docker.internal:11434"
+
+# =============================================================================
+# Joern Configuration
+# =============================================================================
+
+joern:
+  # Maximum memory for Joern JVM (MB)
+  memory_mb: 3072
+
+  # Timeout for Joern analysis (seconds)
+  timeout_seconds: 300
+
+  # Use Joern server mode instead of CLI (experimental)
+  use_server_mode: false
+
+  # Joern server URL (if use_server_mode is true)
+  # server_url: "http://localhost:8080"
+
+# =============================================================================
+# EPSS Configuration
+# =============================================================================
+
+epss:
+  # Enable EPSS enrichment for CVE findings
+  enabled: true
+
+  # EPSS API endpoint
+  api_url: "https://api.first.org/data/v1/epss"
+
+  # Batch size for API calls (max 100)
+  batch_size: 100
+
+  # Local cache path
+  cache_path: "/output/.cache/epss.json"
+
+  # Offline CSV path (optional)
+  # offline_csv_path: "data/epss.csv"
+
+  # Request timeout (seconds)
+  timeout_seconds: 30
+
+# =============================================================================
+# Rules Configuration
+# =============================================================================
+
+# Sanitizer ruleset path
+sanitizers_path: "rules/sanitizers.yaml"
+
+# Vulnerable symbol map path
+vuln_symbols_path: "rules/vuln_symbols.yaml"
+
+# =============================================================================
+# Output Configuration
+# =============================================================================
+
+# Output directory (mounted at /output in container)
+output_dir: "/output"
+
+# Working directory for intermediate files
+work_dir: "/output/work"
+
+# =============================================================================
+# Gate Configuration
+# =============================================================================
+
+# Fail build if findings at or above this tier exist
+# Options: P1, P2, P3, P4, none
+fail_on: "none"
+
+# =============================================================================
+# Miscellaneous
+# =============================================================================
+
+# Verbose logging
+verbose: false
+
+# Resume from intermediate work directory
+resume: false

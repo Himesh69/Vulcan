@@ -1,0 +1,132 @@
+{
+  "findings": [
+    {
+      "id": "trivy-CVE-2023-1234",
+      "reachability": {
+        "status": "reachable",
+        "symbol_level": true,
+        "entry_points": ["app/api.py:30"],
+        "call_path": ["app/api.py:30", "app/utils.py:5", "yaml.load"]
+      },
+      "taint": {
+        "status": "not_applicable",
+        "source": null,
+        "sink": null,
+        "path": [],
+        "sanitizers_found": [],
+        "notes": "Dependency finding, taint not applicable"
+      }
+    },
+    {
+      "id": "trivy-CVE-2023-5678",
+      "reachability": {
+        "status": "not_reachable",
+        "symbol_level": false,
+        "entry_points": [],
+        "call_path": []
+      },
+      "taint": {
+        "status": "not_applicable",
+        "source": null,
+        "sink": null,
+        "path": [],
+        "sanitizers_found": [],
+        "notes": "Dependency finding, not imported"
+      }
+    },
+    {
+      "id": "sonar-issue-1",
+      "reachability": {
+        "status": "reachable",
+        "symbol_level": false,
+        "entry_points": ["app/main.py:1"],
+        "call_path": ["app/main.py:1", "app/api.py:10", "app/db.py:42"]
+      },
+      "taint": {
+        "status": "danger",
+        "source": "request.args['query']",
+        "sink": "cursor.execute",
+        "path": [
+          {"file": "app/api.py", "line": 10, "code": "query = request.args['query']"},
+          {"file": "app/db.py", "line": 42, "code": "cursor.execute(f'SELECT * FROM users WHERE name = {query}')"}
+        ],
+        "sanitizers_found": [],
+        "notes": "Direct string formatting into SQL"
+      }
+    },
+    {
+      "id": "sonar-issue-2",
+      "reachability": {
+        "status": "reachable",
+        "symbol_level": false,
+        "entry_points": ["app/main.py:1"],
+        "call_path": ["app/main.py:1", "app/api.py:15", "app/db.py:58"]
+      },
+      "taint": {
+        "status": "safe",
+        "source": "request.args['query']",
+        "sink": "cursor.execute",
+        "path": [
+          {"file": "app/api.py", "line": 15, "code": "query = request.args['query']"},
+          {"file": "app/db.py", "line": 58, "code": "cursor.execute('SELECT * FROM users WHERE name = %s', [query])"}
+        ],
+        "sanitizers_found": ["parameterized_query"],
+        "notes": "Parameterized query - safe"
+      }
+    },
+    {
+      "id": "sonar-issue-3",
+      "reachability": {
+        "status": "reachable",
+        "symbol_level": false,
+        "entry_points": ["app/main.py:1"],
+        "call_path": ["app/main.py:1", "app/utils.py:10", "app/utils.py:15"]
+      },
+      "taint": {
+        "status": "danger",
+        "source": "request.args['cmd']",
+        "sink": "subprocess.run",
+        "path": [
+          {"file": "app/api.py", "line": 20, "code": "cmd = request.args['cmd']"},
+          {"file": "app/utils.py", "line": 15, "code": "subprocess.run(cmd, shell=True)"}
+        ],
+        "sanitizers_found": [],
+        "notes": "User input directly in shell command"
+      }
+    },
+    {
+      "id": "sonar-issue-4",
+      "reachability": {
+        "status": "not_reachable",
+        "symbol_level": false,
+        "entry_points": [],
+        "call_path": []
+      },
+      "taint": {
+        "status": "not_applicable",
+        "source": null,
+        "sink": null,
+        "path": [],
+        "sanitizers_found": [],
+        "notes": "Secret finding, no Joern analysis"
+      }
+    },
+    {
+      "id": "sonar-issue-5",
+      "reachability": {
+        "status": "not_reachable",
+        "symbol_level": false,
+        "entry_points": [],
+        "call_path": []
+      },
+      "taint": {
+        "status": "not_applicable",
+        "source": null,
+        "sink": null,
+        "path": [],
+        "sanitizers_found": [],
+        "notes": "Dead code - function never called"
+      }
+    }
+  ]
+}

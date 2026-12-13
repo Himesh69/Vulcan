@@ -1,0 +1,77 @@
+#!/usr/bin/env groovy
+// Jenkinsfile for VULCAN
+
+pipeline {
+    agent {
+        docker {
+            image 'docker:latest'
+            args '-v /var/run/docker.sock:/var/run/docker.sock'
+        }
+    }
+
+    options {
+        timeout(time: 30, unit: 'MINUTES')
+        timestamps()
+    }
+
+    environment {
+        // These should be configured in Jenkins Credentials
+        SONAR_TOKEN = credentials('sonar-token')
+        ANTHROPIC_API_KEY = credentials('anthropic-api-key')
+        SONAR_ORGANIZATION = 'your-org'
+        SONAR_PROJECT_KEY = 'your-project'
+        VULCAN_MAX_LLM_CALLS = '25'
+        VULCAN_FAIL_ON = 'P1'
+    }
+
+    stages {
+        stage('Pull VULCAN Image') {
+            steps {
+                sh 'docker pull ghcr.io/team08/vulcan:latest'
+            }
+        }
+
+        stage('Run VULCAN Scan') {
+            steps {
+                sh '''
+                    docker run --rm \
+                      -v "$WORKSPACE":/workspace:ro \
+                      -v "$WORKSPACE/vulcan-out":/output \
+                      -e SONAR_TOKEN="$SONAR_TOKEN" \
+                      -e ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" \
+                      -e SONAR_ORGANIZATION="$SONAR_ORGANIZATION" \
+                      -e SONAR_PROJECT_KEY="$SONAR_PROJECT_KEY" \
+                      -e VULCAN_MAX_LLM_CALLS="$VULCAN_MAX_LLM_CALLS" \
+                      -e VULCAN_FAIL_ON="$VULCAN_FAIL_ON" \
+                      ghcr.io/team08/vulcan:latest scan
+                '''
+            }
+        }
+
+        stage('Archive Reports') {
+            steps {
+                archiveArtifacts artifacts: 'vulcan-out/**/*', fingerprint: true
+            }
+        }
+
+        stage('Check Gate') {
+            steps {
+                script {
+                    // Read exit code from VULCAN
+                    // VULCAN returns 1 if gate fails (P1 findings exist)
+                    // Jenkins will mark build as unstable/failed accordingly
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            // Always archive reports regardless of scan result
+            archiveArtifacts artifacts: 'vulcan-out/**/*', fingerprint: true
+        }
+        failure {
+            echo 'VULCAN scan failed or gate triggered. Check archived reports.'
+        }
+    }
+}

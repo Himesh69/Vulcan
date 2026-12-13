@@ -1,0 +1,233 @@
+# Joern Python Language Profile
+# Defines entry points, sources, sinks, and import mappings for Python
+
+language: "python"
+frontend: "pysrc2cpg"
+
+# Entry point patterns for reachability analysis
+entry_points:
+  # Web frameworks
+  - decorator: "route|get|post|put|delete|patch|head|options"
+  - decorator: "app\\.route|api\\.route|router\\.(get|post|put|delete)"
+  - function: "main"
+  - module_guard: "__main__"
+  - class_method: "__call__"
+  - async_function: "main"
+
+# Taint sources - untrusted input origins
+sources:
+  # Flask
+  - call: "flask.request.*"              # args, form, json, headers, cookies, files, values, data
+  - call: "flask.Request.*"
+  - attribute: "request.args"
+  - attribute: "request.form"
+  - attribute: "request.json"
+  - attribute: "request.headers"
+  - attribute: "request.cookies"
+  - attribute: "request.files"
+  - attribute: "request.values"
+  - attribute: "request.data"
+
+  # FastAPI/Starlette
+  - call: "fastapi.Request.*"
+  - parameter: "Request"
+  - parameter: "Body"
+  - parameter: "Form"
+  - parameter: "Query"
+  - parameter: "Header"
+  - parameter: "Cookie"
+  - parameter: "File"
+  - parameter: "UploadFile"
+
+  # Django
+  - call: "django.http.HttpRequest.*"
+  - attribute: "request.GET"
+  - attribute: "request.POST"
+  - attribute: "request.body"
+  - attribute: "request.META"
+  - attribute: "request.COOKIES"
+  - attribute: "request.FILES"
+
+  # Standard library
+  - call: "input"
+  - call: "sys.argv"
+  - call: "sys.stdin.*"
+  - call: "os.environ.get"
+  - call: "os.getenv"
+  - call: "os.environ.__getitem__"
+  - call: "argparse.ArgumentParser.parse_args"
+
+  # HTTP clients (for SSRF)
+  - call: "requests.get"
+  - call: "requests.post"
+  - call: "requests.put"
+  - call: "requests.patch"
+  - call: "requests.delete"
+  - call: "httpx.get"
+  - call: "httpx.post"
+  - call: "httpx.put"
+  - call: "urllib.request.urlopen"
+  - call: "urllib.request.Request"
+
+# Taint sinks by vulnerability class
+sinks:
+  # SQL Injection
+  sql_injection:
+    - "cursor.execute"
+    - "cursor.executemany"
+    - "cursor.executescript"
+    - "connection.execute"
+    - "connection.executemany"
+    - "session.execute"
+    - "session.execute_all"
+    - "engine.execute"
+    - "text("  # SQLAlchemy text()
+    - "raw("   # Django raw()
+    - "extra(" # Django extra()
+
+  # Command Injection
+  command_injection:
+    - "os.system"
+    - "os.popen"
+    - "subprocess.run"
+    - "subprocess.Popen"
+    - "subprocess.call"
+    - "subprocess.check_call"
+    - "subprocess.check_output"
+    - "subprocess.getoutput"
+    - "subprocess.getstatusoutput"
+    - "commands.getstatusoutput"
+    - "commands.getoutput"
+
+  # Code Injection
+  code_injection:
+    - "eval"
+    - "exec"
+    - "compile"
+    - "execfile"
+    - "__import__"
+    - "importlib.import_module"
+
+  # Deserialization
+  deserialization:
+    - "pickle.loads"
+    - "pickle.load"
+    - "pickle.Unpickler"
+    - "yaml.load"
+    - "yaml.unsafe_load"
+    - "yaml.Loader"
+    - "json.loads"
+    - "json.load"
+    - "marshal.loads"
+    - "marshal.load"
+    - "shelve.open"
+    - "dill.loads"
+    - "dill.load"
+
+  # Path Traversal
+  path_traversal:
+    - "open"
+    - "io.open"
+    - "os.open"
+    - "os.path.join"
+    - "os.path.abspath"
+    - "os.path.realpath"
+    - "pathlib.Path.open"
+    - "pathlib.Path.read_text"
+    - "pathlib.Path.read_bytes"
+    - "send_file"
+    - "send_from_directory"
+    - "safe_join"
+    - "flask.send_file"
+    - "django.views.static.serve"
+
+  # SSRF (Server-Side Request Forgery)
+  ssrf:
+    - "requests.get"
+    - "requests.post"
+    - "requests.put"
+    - "requests.patch"
+    - "requests.delete"
+    - "requests.request"
+    - "httpx.get"
+    - "httpx.post"
+    - "httpx.put"
+    - "httpx.patch"
+    - "httpx.delete"
+    - "httpx.request"
+    - "urllib.request.urlopen"
+    - "urllib.request.Request"
+    - "aiohttp.ClientSession.get"
+    - "aiohttp.ClientSession.post"
+    - "urllib3.PoolManager.request"
+
+  # XSS (Cross-Site Scripting) - template rendering
+  xss:
+    - "render_template"
+    - "render_template_string"
+    - "Markup"
+    - "safe"
+    - "django.template.Template"
+    - "jinja2.Template"
+    - "jinja2.Environment.from_string"
+
+  # LDAP Injection
+  ldap_injection:
+    - "ldap3.Connection.search"
+    - "ldap3.Connection.bind"
+    - "ldap.initialize"
+
+  # XPath Injection
+  xpath_injection:
+    - "lxml.etree.XPath"
+    - "xml.etree.ElementTree.find"
+    - "xml.etree.ElementTree.findall"
+
+  # Regex DoS (ReDoS)
+  regex_dos:
+    - "re.compile"
+    - "re.search"
+    - "re.match"
+    - "re.findall"
+    - "re.finditer"
+    - "re.sub"
+    - "re.split"
+
+# Import name mapping for dependency reachability
+# Maps PyPI package name -> Python import name
+import_map:
+  # Common mismatches
+  "PyYAML": "yaml"
+  "Pillow": "PIL"
+  "beautifulsoup4": "bs4"
+  "python-dateutil": "dateutil"
+  "python-jose": "jose"
+  "python-magic": "magic"
+  "python-dotenv": "dotenv"
+  "PyJWT": "jwt"
+  "cryptography": "cryptography"
+  "paramiko": "paramiko"
+  "requests": "requests"
+  "urllib3": "urllib3"
+  "certifi": "certifi"
+  "charset-normalizer": "charset_normalizer"
+  "idna": "idna"
+  "six": "six"
+  "typing-extensions": "typing_extensions"
+
+# File patterns to exclude from CPG build
+exclude_patterns:
+  - "*/tests/*"
+  - "*/test_*"
+  - "*_test.py"
+  - "*/__pycache__/*"
+  - "*/.venv/*"
+  - "*/venv/*"
+  - "*/env/*"
+  - "*/.git/*"
+  - "*/node_modules/*"
+  - "*/dist/*"
+  - "*/build/*"
+  - "*.pyc"
+  - "*.pyo"
+  - "*.pyd"

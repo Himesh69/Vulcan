@@ -1,0 +1,62 @@
+# GitHub Actions Workflow for VULCAN
+
+name: VULCAN Security Scan
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 2 * * 1'  # Weekly on Monday 2 AM
+
+permissions:
+  contents: read
+  security-events: write  # For SARIF upload (future)
+  actions: read
+
+jobs:
+  vulcan-scan:
+    name: VULCAN Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Needed for commit history
+
+      - name: Run VULCAN
+        uses: docker://ghcr.io/team08/vulcan:latest
+        with:
+          args: scan
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          VULCAN_MAX_LLM_CALLS: "25"
+          VULCAN_FAIL_ON: "P1"
+
+      - name: Upload VULCAN Reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vulcan-reports
+          path: vulcan-out/
+          retention-days: 30
+
+      - name: Upload SARIF (Future)
+        # TODO: Enable when SARIF export is implemented
+        # uses: github/codeql-action/upload-sarif@v3
+        # if: always()
+        # with:
+        #   sarif_file: vulcan-out/report.sarif
+        run: echo "SARIF upload not yet implemented"
+
+      - name: Fail on P1 findings
+        if: failure()
+        run: |
+          echo "VULCAN found P1 (Critical) findings. Check the uploaded artifacts for details."
+          exit 1

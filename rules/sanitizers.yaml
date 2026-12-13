@@ -1,0 +1,131 @@
+# VULCAN Sanitizer Ruleset
+# [TEAM-LATER] - This is a minimal stub for MVP
+# The team will extend this with a comprehensive ruleset
+
+# Sanitizer rules are organized by vulnerability class
+# Each sanitizer defines a pattern that, when found on a taint path,
+# marks the path as sanitized (safe) for that vulnerability class.
+
+sanitizers:
+
+  # SQL Injection Sanitizers
+  - id: "sql_param_query"
+    class: "sql_injection"
+    description: "Parameterized query / prepared statement"
+    pattern:
+      type: "call"
+      name: "execute"
+      args:
+        - type: "placeholder"  # %s, ?, :name style placeholders
+    confidence: 95
+
+  - id: "sql_orm"
+    class: "sql_injection"
+    description: "ORM query builder (SQLAlchemy, Django ORM, etc.)"
+    pattern:
+      type: "call"
+      name_regex: "session\\.(query|add|delete)|filter\\(|filter_by\\(|Model\\.objects\\."
+    confidence: 90
+
+  # Command Injection Sanitizers
+  - id: "cmd_subprocess_list"
+    class: "command_injection"
+    description: "subprocess with list arguments (shell=False)"
+    pattern:
+      type: "call"
+      name: "subprocess.run"
+      args:
+        - index: 0
+          type: "list"  # First arg is a list, not string
+    confidence: 95
+
+  - id: "cmd_shlex_quote"
+    class: "command_injection"
+    description: "shlex.quote used on user input"
+    pattern:
+      type: "call"
+      name: "shlex.quote"
+    confidence: 90
+
+  # Path Traversal Sanitizers
+  - id: "path_os_path_realpath"
+    class: "path_traversal"
+    description: "os.path.realpath with prefix check"
+    pattern:
+      type: "call"
+      name: "os.path.realpath"
+      # Additional check: result compared against allowed base path
+    confidence: 85
+
+  - id: "path_safe_join"
+    class: "path_traversal"
+    description: "Flask safe_join or equivalent"
+    pattern:
+      type: "call"
+      name_regex: "safe_join|secure_filename"
+    confidence: 90
+
+  # XSS Sanitizers
+  - id: "xss_html_escape"
+    class: "xss"
+    description: "HTML escaping (html.escape, markupsafe.escape)"
+    pattern:
+      type: "call"
+      name_regex: "html\\.escape|markupsafe\\.escape|escape"
+    confidence: 90
+
+  - id: "xss_template_autoescape"
+    class: "xss"
+    description: "Template engine auto-escaping enabled"
+    pattern:
+      type: "config"
+      name: "jinja2.autoescape"
+    confidence: 85
+
+  # Deserialization Sanitizers
+  - id: "deserial_yaml_safe_load"
+    class: "deserialization"
+    description: "yaml.safe_load instead of yaml.load"
+    pattern:
+      type: "call"
+      name: "yaml.safe_load"
+    confidence: 95
+
+  - id: "deserial_pickle_safe"
+    class: "deserialization"
+    description: "Using safer alternatives (json, msgpack)"
+    pattern:
+      type: "call"
+      name_regex: "json\\.(loads|load)|msgpack\\.(loads|load)"
+    confidence: 90
+
+  # LDAP Injection Sanitizers
+  - id: "ldap_escape"
+    class: "ldap_injection"
+    description: "ldap3.utils.dn.escape_dn_chars"
+    pattern:
+      type: "call"
+      name_regex: "escape_dn_chars|escape_filter_chars"
+    confidence: 90
+
+  # XPath Injection Sanitizers
+  - id: "xpath_param"
+    class: "xpath_injection"
+    description: "Parameterized XPath (not directly supported in stdlib, but lxml supports variables)"
+    pattern:
+      type: "call"
+      name: "xpath"
+      args:
+        - type: "variable"  # Using XPath variables $var
+    confidence: 80
+
+# Meta-configuration
+meta:
+  # Minimum confidence for a sanitizer to be considered effective
+  min_confidence: 80
+
+  # If multiple sanitizers apply, use the highest confidence
+  combine_strategy: "max"
+
+  # Default confidence for unknown/custom sanitizers
+  default_confidence: 50

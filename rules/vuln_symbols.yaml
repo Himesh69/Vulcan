@@ -1,0 +1,73 @@
+# VULCAN Vulnerable Symbol Map
+# [TEAM-LATER] - Minimal curated map for demo repo CVEs
+# Maps CVE ID -> list of vulnerable function/method names
+# Used for symbol-level reachability in dependency findings
+
+# Format:
+# "CVE-YYYY-NNNNN": ["function_name1", "function_name2", ...]
+
+vuln_symbols:
+
+  # PyYAML - CVE-2020-14343 (yaml.load unsafe)
+  "CVE-2020-14343":
+    - "yaml.load"
+    - "yaml.Loader"
+
+  # PyYAML - CVE-2020-1747 (yaml.load unsafe)
+  "CVE-2020-1747":
+    - "yaml.load"
+    - "yaml.Loader"
+
+  # Jinja2 - CVE-2020-28493 (Sandbox escape)
+  "CVE-2020-28493":
+    - "jinja2.sandbox.SandboxedEnvironment"
+    - "jinja2.Environment"
+
+  # Jinja2 - CVE-2021-23383 (Sandbox escape)
+  "CVE-2021-23383":
+    - "jinja2.sandbox.SandboxedEnvironment"
+
+  # Flask/Werkzeug - CVE-2021-32029 (Path traversal in send_file)
+  "CVE-2021-32029":
+    - "send_file"
+    - "send_from_directory"
+    - "safe_join"
+
+  # Werkzeug - CVE-2022-23807 (Path traversal)
+  "CVE-2022-23807":
+    - "send_file"
+    - "safe_join"
+
+  # Requests - CVE-2023-32681 (Cookie handling)
+  "CVE-2023-32681":
+    - "requests.cookies.extract_cookies_to_jar"
+    - "requests.cookies.RequestsCookieJar"
+
+  # Urllib3 - CVE-2023-43804 (Cookie handling)
+  "CVE-2023-43804":
+    - "urllib3.util.cookie.parse_cookie"
+    - "urllib3.util.cookie.Cookie"
+
+  # Pillow - CVE-2023-28177 (PIL.Image.open)
+  "CVE-2023-28177":
+    - "PIL.Image.open"
+    - "Image.open"
+
+  # Pillow - CVE-2022-22817 (PIL.ImageMath.eval)
+  "CVE-2022-22817":
+    - "PIL.ImageMath.eval"
+    - "ImageMath.eval"
+
+  # Cryptography - CVE-2023-49083 (AES-GCM)
+  "CVE-2023-49083":
+    - "cryptography.hazmat.primitives.ciphers.aead.AESGCM.encrypt"
+    - "cryptography.hazmat.primitives.ciphers.aead.AESGCM.decrypt"
+
+# Metadata
+meta:
+  # Source of this data
+  source: "Manual curation for demo repo"
+  # Last updated
+  updated: "2026-12-12"
+  # Note: Extend this map for production use
+  note: "This is a minimal stub for MVP demo. Production deployments should use a comprehensive vulnerability database like OSV or GitHub Advisory Database."
