@@ -12,14 +12,14 @@ import os
 
 import httpx
 
-from vulcan.llm.base import SYSTEM_PROMPT, LLMProvider, LLMProviderFactory, build_user_prompt
+from vulcan.llm.base import SYSTEM_PROMPT, LLMProvider as BaseLLMProvider, LLMProviderFactory, build_user_prompt
 from vulcan.models import Finding, LLMAssessment, LLMProvider
 from vulcan.util.logging import get_logger
 
 logger = get_logger(__name__)
 
 
-class AnthropicProvider(LLMProvider):
+class AnthropicProvider(BaseLLMProvider):
     """Anthropic Claude provider."""
 
     def __init__(
@@ -114,7 +114,7 @@ class AnthropicProvider(LLMProvider):
         )
 
 
-class OpenAIProvider(LLMProvider):
+class OpenAIProvider(BaseLLMProvider):
     """OpenAI-compatible provider (works with OpenAI, Azure OpenAI, and compatible APIs)."""
 
     def __init__(
@@ -221,7 +221,7 @@ class OpenAIProvider(LLMProvider):
         )
 
 
-class OllamaProvider(LLMProvider):
+class OllamaProvider(BaseLLMProvider):
     """Ollama local LLM provider."""
 
     def __init__(
