@@ -374,7 +374,6 @@ class Pipeline:
         meta = ScanMeta(
             vulcan_version="1.0.0",
             scanners_used=[s for s in SourceTool if by_source.get(s, 0) > 0],
-            warnings=self.warnings,
             flags=self.meta.flags,
         )
 

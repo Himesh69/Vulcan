@@ -28,7 +28,7 @@ class JoernError(Exception):
 def detect_language(workspace: Path) -> str:
     """
     Detect the primary language of the workspace.
-    
+
     For MVP, only Python is supported.
     """
     # Check for Python files
@@ -58,14 +58,14 @@ def build_cpg(
 ) -> SubprocessResult:
     """
     Build CPG using joern-parse.
-    
+
     Args:
         workspace: Source code directory
         output_dir: Directory to write CPG (will create cpg.bin)
         language: Programming language
         memory_mb: JVM heap memory in MB
         timeout_seconds: Timeout for CPG build
-        
+
     Returns:
         SubprocessResult with build output
     """
@@ -107,7 +107,7 @@ def run_joern_script(
 ) -> SubprocessResult:
     """
     Run Joern analysis script.
-    
+
     Args:
         script_path: Path to analyze.sc
         cpg_path: Path to CPG binary
@@ -116,7 +116,7 @@ def run_joern_script(
         profile_path: Language profile YAML
         timeout_seconds: Timeout for script execution
         memory_mb: JVM heap memory
-        
+
     Returns:
         SubprocessResult with script output
     """
@@ -126,8 +126,9 @@ def run_joern_script(
         "--params", f"cpgFile={cpg_path},findingsFile={findings_input},outputFile={output_path},profileFile={profile_path}",
     ]
 
+    import os
     env = {
-        **subprocess.os.environ,
+        **os.environ,
         "JAVA_OPTS": f"-Xmx{memory_mb}m -Xms{memory_mb}m",
     }
 
@@ -150,7 +151,7 @@ def parse_joern_results(results_path: Path) -> dict[str, Any]:
         return {}
 
     try:
-        with open(results_path) as f:
+        with results_path.open() as f:
             return json.load(f)
     except json.JSONDecodeError as e:
         logger.error("Failed to parse Joern results", error=str(e))
@@ -177,7 +178,7 @@ def prepare_findings_input(findings: list[Finding], output_path: Path) -> None:
         })
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, "w") as f:
+    with output_path.open("w") as f:
         json.dump(data, f, indent=2)
 
     logger.debug(f"Prepared {len(data)} findings for Joern", output=str(output_path))
@@ -189,7 +190,7 @@ def apply_joern_results(
 ) -> list[Finding]:
     """
     Apply Joern analysis results to findings.
-    
+
     Updates reachability, taint, bucket, confidence, and analysis_status.
     """
     results_by_id = {r["finding_id"]: r for r in joern_results}
@@ -260,13 +261,13 @@ def run_joern_analysis(
 ) -> list[Finding]:
     """
     Run complete Joern analysis pipeline.
-    
+
     Args:
         workspace: Source code directory
         output_dir: Output directory for intermediate files
         findings: List of findings to analyze (dependency + code category)
         config: VulcanConfig with Joern settings
-        
+
     Returns:
         Updated findings with Joern analysis results
     """

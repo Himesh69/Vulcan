@@ -13,7 +13,7 @@ from vulcan.models import Finding, FindingBucket, FindingCategory, ReachabilityS
 def assign_bucket(finding: Finding) -> FindingBucket:
     """
     Assign finding to a bucket based on reachability and taint analysis.
-    
+
     PRD 6.4c Bucketing Rules:
     | Reachability | Taint     | Sanitizer | Bucket            |
     |--------------|-----------|-----------|-------------------|

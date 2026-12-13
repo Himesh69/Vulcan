@@ -496,6 +496,7 @@ class VulcanConfig(BaseModel):
     # Output
     output_dir: str = "/output"
     work_dir: str = "/output/work"
+    workspace_path: str | None = None  # set dynamically at runtime
 
     # Gate
     fail_on: PriorityTier = PriorityTier.P1

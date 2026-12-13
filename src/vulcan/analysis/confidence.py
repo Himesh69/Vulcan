@@ -12,7 +12,7 @@ from vulcan.models import Finding, FindingBucket, FindingCategory, TaintStatus
 def compute_confidence(finding: Finding) -> int:
     """
     Compute confidence score (0-100) based on bucket and evidence quality.
-    
+
     PRD 6.6 Confidence Heuristics:
     - conclusive_danger + full path: 95
     - conclusive_danger + incomplete: 90

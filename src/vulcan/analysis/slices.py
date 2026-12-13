@@ -21,7 +21,7 @@ def extract_code_slice(
 ) -> str | None:
     """
     Extract code slice around finding location.
-    
+
     Returns:
         Code snippet with context_lines before and after the finding location,
         or None if file not found or location invalid.
@@ -64,7 +64,7 @@ def extract_method_slice(
 ) -> str | None:
     """
     Extract the entire method containing the finding.
-    
+
     Uses simple heuristic: find method boundaries by indentation.
     """
     if not finding.file or not finding.line_start:
@@ -125,7 +125,7 @@ def get_slice_for_llm(
 ) -> str:
     """
     Get best available code slice for LLM context.
-    
+
     Tries method slice first, falls back to context window.
     """
     if prefer_method:

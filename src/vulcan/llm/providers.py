@@ -12,6 +12,18 @@ import os
 
 import httpx
 
+try:
+    import anthropic
+    from anthropic.types import MessageParam
+except ImportError:
+    anthropic = None
+    MessageParam = None
+
+try:
+    import openai
+except ImportError:
+    openai = None
+
 from vulcan.llm.base import SYSTEM_PROMPT, LLMProvider as BaseLLMProvider, LLMProviderFactory, build_user_prompt
 from vulcan.models import Finding, LLMAssessment, LLMProvider
 from vulcan.util.logging import get_logger
@@ -59,7 +71,7 @@ class AnthropicProvider(BaseLLMProvider):
         if not code_slice or code_slice.strip() == "(slice extraction failed)":
             code_slice = "Code slice not available"
 
-        messages = [
+        messages: list[MessageParam] = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": build_user_prompt(finding, code_slice, deterministic_evidence)},
         ]
@@ -71,7 +83,6 @@ class AnthropicProvider(BaseLLMProvider):
                 response = self.client.messages.create(
                     model=self.model,
                     max_tokens=1024,
-                    temperature=self.temperature,
                     messages=messages,
                 )
 
@@ -158,7 +169,9 @@ class OpenAIProvider(BaseLLMProvider):
         if not code_slice or code_slice.strip() == "(slice extraction failed)":
             code_slice = "Code slice not available"
 
-        messages = [
+        from openai.types.chat import ChatCompletionMessageParam
+
+        typed_messages: list[ChatCompletionMessageParam] = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": build_user_prompt(finding, code_slice, deterministic_evidence)},
         ]
@@ -166,13 +179,6 @@ class OpenAIProvider(BaseLLMProvider):
         for attempt in range(self.max_retries + 1):
             try:
                 logger.debug(f"Calling OpenAI for finding {finding.id}, attempt {attempt + 1}")
-
-                from openai.types.chat import ChatCompletionMessageParam
-
-                typed_messages: list[ChatCompletionMessageParam] = [
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": build_user_prompt(finding, code_slice, deterministic_evidence)},
-                ]
 
                 response = await self.client.chat.completions.create(
                     model=self.model,

@@ -20,7 +20,6 @@ from vulcan.models import (
     ExitCode,
     LLMProvider,
     PriorityTier,
-    Report,
 )
 
 # =============================================================================
@@ -306,20 +305,22 @@ def report(
 
     Does not re-run analysis; only regenerates human-readable outputs.
     """
-    from vulcan.report import render_reports
+    from vulcan.report import write_markdown_report, write_html_report, read_json_report
 
     console.print(f"[bold cyan]VULCAN v{__version__}[/bold cyan] - Re-rendering reports...")
 
     try:
-        with open(from_file) as f:
-            report_data = json.load(f)
-
-        report = Report(**report_data)
+        report = read_json_report(from_file)
+        if report is None:
+            raise ValueError("Failed to read report.json")
 
         out_dir = output or from_file.parent
         formats = format.split(",") if format else ["md", "html"]
 
-        render_reports(report, out_dir, formats)
+        if "md" in formats or "markdown" in formats:
+            write_markdown_report(report, out_dir / "report.md")
+        if "html" in formats:
+            write_html_report(report, out_dir / "report.html")
 
         console.print(f"[green]Reports written to:[/green] {out_dir}")
 
