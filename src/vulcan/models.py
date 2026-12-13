@@ -60,6 +60,11 @@ class PriorityTier(str, Enum):
 class LLMProvider(str, Enum):
     ANTHROPIC = "anthropic"
     OLLAMA = "ollama"
+    OPENAI = "openai"
+    AZURE_OPENAI = "azure_openai"
+    GOOGLE_VERTEX = "google_vertex"
+    COHERE = "cohere"
+    MISTRAL = "mistral"
 
 
 class LLMExploitability(str, Enum):
@@ -359,6 +364,36 @@ class TierThresholds(BaseModel):
     p3_min: int = 25
 
 
+class LLMModelConfig(BaseModel):
+    """Configuration for a specific model to test in benchmarking."""
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    provider: LLMProvider
+    model: str
+    api_key_env: str | None = None  # Environment variable name for API key
+    base_url: str | None = None
+    temperature: float = 0.0
+    max_retries: int = 2
+    timeout_seconds: int = 60
+    max_tokens: int = 1024
+    extra_params: dict[str, Any] = Field(default_factory=dict)
+
+
+class BenchmarkConfig(BaseModel):
+    """Configuration for model benchmarking."""
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    models: list[str] = Field(default_factory=list)  # Model names from models dict
+    test_findings: int = 50  # Number of findings to test
+    output_path: str = "/output/benchmark_results.json"
+    compare_metrics: list[str] = Field(default_factory=lambda: [
+        "accuracy", "latency", "cost", "consistency"
+    ])
+    ground_truth_path: str | None = None  # Path to ground truth for accuracy
+
+
 class LLMConfig(BaseModel):
     """LLM configuration."""
     model_config = ConfigDict(extra="forbid")
@@ -372,6 +407,35 @@ class LLMConfig(BaseModel):
     concurrency: int = 3
     prompt_version: str = "1.0"
     ollama_host: str = "http://host.docker.internal:11434"
+
+    # API keys (loaded from env by config loader)
+    anthropic_api_key: str | None = None
+    openai_api_key: str | None = None
+    openai_base_url: str | None = None
+
+    # Multi-model benchmarking
+    models: dict[str, LLMModelConfig] = Field(default_factory=dict)
+    benchmark: BenchmarkConfig | None = None
+
+    @property
+    def provider_kwargs(self) -> dict:
+        """Get kwargs for provider creation based on config."""
+        base = {
+            "model": self.model,
+            "temperature": self.temperature,
+            "max_retries": self.max_retries,
+            "timeout_seconds": self.timeout_seconds,
+        }
+
+        if self.provider == LLMProvider.ANTHROPIC:
+            base["api_key"] = getattr(self, 'anthropic_api_key', None)
+        elif self.provider == LLMProvider.OPENAI:
+            base["api_key"] = getattr(self, 'openai_api_key', None)
+            base["base_url"] = getattr(self, 'openai_base_url', None)
+        elif self.provider == LLMProvider.OLLAMA:
+            base["host"] = self.ollama_host
+
+        return base
 
 
 class JoernConfig(BaseModel):

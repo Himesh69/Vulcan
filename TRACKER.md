@@ -5,7 +5,8 @@
 **Team:** Team 08, VVIT Capstone
 **Status:** IN_PROGRESS
 **Current Milestone:** M8 - Evaluation, CI Wrappers, Docs, Hardening, Fault Injection
-**Last Updated:** 2026-12-13T14:30:00Z
+**Last Updated:** 2026-12-13T15:00:00Z
+**Repo Status:** ✅ Pushed to GitHub (https://github.com/Himesh69/Vulcan)
 
 ---
 
@@ -145,14 +146,14 @@
 
 ### Tasks
 - [x] Create `src/vulcan/llm/base.py` - LLMProvider protocol
-- [x] Create `src/vulcan/llm/anthropic_provider.py` - Anthropic SDK client
-- [x] Create `src/vulcan/llm/ollama_provider.py` - Ollama HTTP client
+- [x] Create `src/vulcan/llm/providers.py` - Unified providers (Anthropic, OpenAI, Ollama)
 - [x] Create `src/vulcan/llm/prompts.py` - System/user prompts, PROMPT_VERSION
 - [x] Create `src/vulcan/llm/schema.py` - LLMAssessment Pydantic model
 - [x] Create `src/vulcan/llm/cache.py` - Disk cache keyed by sha256(finding_id + slice + model + PROMPT_VERSION)
 - [x] Create `src/vulcan/llm/gate.py` - `should_call_llm(finding)` + budget enforcement
 - [x] Create `src/vulcan/llm/manager.py` - LLM manager with concurrency, cache, gate
 - [x] Implement LLM call with retries, validation, fallback
+- [x] **Refactored to LLM-agnostic design** - Single handler supports Anthropic, OpenAI, Ollama via unified interface
 - [ ] Test: only ambiguous code/dependency findings sent; budget cap respected; `--no-llm` works
 
 ---

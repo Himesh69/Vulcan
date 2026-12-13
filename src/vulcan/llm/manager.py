@@ -10,20 +10,13 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from vulcan.llm.anthropic_provider import AnthropicProvider
-from vulcan.llm.base import LLMProviderFactory
+from vulcan.llm import LLMProviderFactory
 from vulcan.llm.cache import create_llm_cache
 from vulcan.llm.gate import LLMGate, get_llm_candidates
-from vulcan.llm.ollama_provider import OllamaProvider
-from vulcan.llm.prompts import build_user_prompt
 from vulcan.models import LLMConfig
 from vulcan.util.logging import get_logger
 
 logger = get_logger(__name__)
-
-# Register providers
-LLMProviderFactory.register("anthropic", AnthropicProvider)
-LLMProviderFactory.register("ollama", OllamaProvider)
 
 
 class LLMManager:
@@ -55,28 +48,7 @@ class LLMManager:
     def _create_provider(self, config: LLMConfig):
         """Create LLM provider from config."""
         provider_name = config.provider.value
-
-        if provider_name == "anthropic":
-            api_key = getattr(config, 'anthropic_api_key', None)
-            if not api_key:
-                raise ValueError("ANTHROPIC_API_KEY required for Anthropic provider")
-            return AnthropicProvider(
-                api_key=api_key,
-                model=config.model,
-                temperature=config.temperature,
-                max_retries=config.max_retries,
-                timeout_seconds=config.timeout_seconds,
-            )
-        elif provider_name == "ollama":
-            return OllamaProvider(
-                host=config.ollama_host,
-                model=config.model,
-                temperature=config.temperature,
-                max_retries=config.max_retries,
-                timeout_seconds=config.timeout_seconds,
-            )
-        else:
-            raise ValueError(f"Unknown LLM provider: {provider_name}")
+        return LLMProviderFactory.create(provider_name, **config.provider_kwargs)
 
     def _build_deterministic_evidence(self, finding) -> str:
         """Build deterministic evidence string from finding's Joern analysis."""
@@ -108,11 +80,11 @@ class LLMManager:
     async def enrich_findings(self, findings: list, has_api_key: bool = True) -> list:
         """
         Enrich ambiguous findings with LLM assessment.
-        
+
         Args:
             findings: List of all findings
             has_api_key: Whether LLM API key is available
-            
+
         Returns:
             Updated findings list with LLM assessments attached
         """
@@ -200,21 +172,6 @@ class LLMManager:
             self.gate.cache_hits += 1
             return cached
 
-        # Build prompt
-        user_prompt = build_user_prompt(
-            rule_id=finding.rule_id or "",
-            category=finding.category.value,
-            severity=finding.severity,
-            raw_severity=finding.raw_severity,
-            cwe_ids=", ".join(finding.cwe_ids) if finding.cwe_ids else "",
-            file=finding.file or "",
-            line_start=finding.line_start or 0,
-            line_end=finding.line_end or 0,
-            description=finding.description or "",
-            code_slice=code_slice,
-            deterministic_evidence=deterministic_evidence,
-        )
-
         # Call provider
         try:
             assessment = await self.provider.assess_finding(
@@ -239,33 +196,6 @@ class LLMManager:
             logger.error(f"LLM assessment failed for {finding.id}: {e}")
             raise
 
-    def _build_deterministic_evidence(self, finding) -> str:
-        """Build deterministic evidence string from finding's Joern analysis."""
-        parts = []
-
-        if finding.reachability:
-            r = finding.reachability
-            if r.status.value == "reachable":
-                parts.append(f"✓ REACHABLE: Call path from entry point: {' -> '.join(r.call_path[:3])}")
-            elif r.status.value == "not_reachable":
-                parts.append("✗ NOT REACHABLE: No call path from any entry point")
-            else:
-                parts.append("? REACHABILITY UNKNOWN")
-
-        if finding.taint:
-            t = finding.taint
-            if t.status.value == "danger":
-                parts.append(f"✓ TAINTED: Source '{t.source}' flows to sink '{t.sink}' without sanitization")
-            elif t.status.value == "safe":
-                parts.append(f"✓ SANITIZED: Taint path contains sanitizers: {', '.join(t.sanitizers_found)}")
-            else:
-                parts.append("? TAINT STATUS AMBIGUOUS")
-
-        if finding.analysis_status:
-            parts.append(f"Analysis notes: {', '.join(finding.analysis_status)}")
-
-        return "\n".join(parts) if parts else "No deterministic evidence available"
-
     async def close(self):
         """Close provider connections."""
         if hasattr(self.provider, 'close'):
@@ -280,7 +210,7 @@ async def enrich_findings_with_llm(
 ) -> list:
     """
     Enrich findings with LLM assessments.
-    
+
     Main entry point for LLM enrichment stage.
     """
     if not config.llm.enabled if hasattr(config.llm, 'enabled') else True:
