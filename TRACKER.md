@@ -154,6 +154,9 @@
 - [x] Create `src/vulcan/llm/manager.py` - LLM manager with concurrency, cache, gate
 - [x] Implement LLM call with retries, validation, fallback
 - [x] **Refactored to LLM-agnostic design** - Single handler supports Anthropic, OpenAI, Ollama via unified interface
+- [x] **Added batched LLM calls** - `batch_size` config to send multiple findings per API call (reduces RPM/RPD for free tier providers like OpenRouter, NVIDIA NIM)
+- [x] **Added rate limiting** - Token bucket rate limiter (`rate_limit_rpm`, `rate_limit_rpd`) respects provider limits
+- [x] **Added OpenRouter support** - OpenAI-compatible provider works with OpenRouter via `base_url`
 - [x] Test: only ambiguous code/dependency findings sent; budget cap respected; `--no-llm` works
 
 ---

@@ -408,10 +408,16 @@ class LLMConfig(BaseModel):
     prompt_version: str = "1.0"
     ollama_host: str = "http://host.docker.internal:11434"
 
+    # Batching and rate limiting (for free tier providers)
+    batch_size: int = 1  # 1 = no batching, >1 = batch multiple findings per call
+    rate_limit_rpm: int = 0  # 0 = no limit
+    rate_limit_rpd: int = 0  # 0 = no limit
+
     # API keys (loaded from env by config loader)
     anthropic_api_key: str | None = None
     openai_api_key: str | None = None
     openai_base_url: str | None = None
+    openrouter_api_key: str | None = None
 
     # Multi-model benchmarking
     models: dict[str, LLMModelConfig] = Field(default_factory=dict)
@@ -425,6 +431,9 @@ class LLMConfig(BaseModel):
             "temperature": self.temperature,
             "max_retries": self.max_retries,
             "timeout_seconds": self.timeout_seconds,
+            "batch_size": self.batch_size,
+            "rate_limit_rpm": self.rate_limit_rpm,
+            "rate_limit_rpd": self.rate_limit_rpd,
         }
 
         if self.provider == LLMProvider.ANTHROPIC:

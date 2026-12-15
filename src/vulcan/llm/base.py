@@ -6,10 +6,60 @@ Abstract base class for LLM providers with shared utilities.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 from abc import ABC, abstractmethod
+from typing import Any
 
 from vulcan.models import Finding, LLMAssessment
+
+
+class RateLimiter:
+    """Token bucket rate limiter for RPM/RPD limits."""
+
+    def __init__(self, rpm: int = 0, rpd: int = 0):
+        self.rpm = rpm
+        self.rpd = rpd
+        self._minute_tokens = rpm
+        self._day_tokens = rpd
+        self._minute_reset = time.time() + 60
+        self._day_reset = time.time() + 86400
+        self._lock = asyncio.Lock()
+
+    async def acquire(self, tokens: int = 1) -> None:
+        """Acquire tokens, blocking until available."""
+        if self.rpm == 0 and self.rpd == 0:
+            return
+        async with self._lock:
+            now = time.time()
+            # Reset minute bucket
+            if now >= self._minute_reset:
+                self._minute_tokens = self.rpm
+                self._minute_reset = now + 60
+            # Reset day bucket
+            if now >= self._day_reset:
+                self._day_tokens = self.rpd
+                self._day_reset = now + 86400
+
+            # Wait if needed
+            while self._minute_tokens < tokens or (self.rpd > 0 and self._day_tokens < tokens):
+                wait_time = min(
+                    self._minute_reset - now if self._minute_tokens < tokens else float('inf'),
+                    self._day_reset - now if self.rpd > 0 and self._day_tokens < tokens else float('inf')
+                )
+                await asyncio.sleep(min(wait_time, 1.0))
+                now = time.time()
+                if now >= self._minute_reset:
+                    self._minute_tokens = self.rpm
+                    self._minute_reset = now + 60
+                if now >= self._day_reset:
+                    self._day_tokens = self.rpd
+                    self._day_reset = now + 86400
+
+            self._minute_tokens -= tokens
+            if self.rpd > 0:
+                self._day_tokens -= tokens
 
 
 class LLMProvider(ABC):
@@ -21,11 +71,16 @@ class LLMProvider(ABC):
         temperature: float = 0.0,
         max_retries: int = 2,
         timeout_seconds: int = 60,
+        batch_size: int = 1,
+        rate_limit_rpm: int = 0,
+        rate_limit_rpd: int = 0,
     ):
         self.model = model
         self.temperature = temperature
         self.max_retries = max_retries
         self.timeout_seconds = timeout_seconds
+        self.batch_size = max(1, batch_size)
+        self.rate_limiter = RateLimiter(rate_limit_rpm, rate_limit_rpd)
 
     @abstractmethod
     async def assess_finding(
@@ -48,6 +103,24 @@ class LLMProvider(ABC):
             LLMAssessment with exploitability, impact, verdict, etc.
         """
         pass
+
+    async def assess_batch(
+        self,
+        findings: list[Finding],
+        code_slices: list[str],
+        deterministic_evidence: list[str],
+        prompt_version: str,
+    ) -> list[LLMAssessment]:
+        """
+        Assess multiple findings in a single batch call.
+        Default implementation: sequential calls with rate limiting.
+        Providers should override for true batching.
+        """
+        await self.rate_limiter.acquire(len(findings))
+        results = []
+        for finding, code_slice, evidence in zip(findings, code_slices, deterministic_evidence):
+            results.append(await self.assess_finding(finding, code_slice, evidence, prompt_version))
+        return results
 
     @abstractmethod
     def get_provider_name(self) -> str:
@@ -98,7 +171,7 @@ class LLMProvider(ABC):
 
 
 # Shared prompt templates (used by all providers)
-SYSTEM_PROMPT = """You are a senior application security engineer performing contextual vulnerability analysis. 
+SYSTEM_PROMPT = """You are a senior application security engineer performing contextual vulnerability analysis.
 You are given a security finding from static analysis tools, along with deterministic evidence from code property graph analysis (reachability, taint tracking).
 
 Your task is to provide a structured assessment of the finding's real-world exploitability in context.
@@ -146,6 +219,65 @@ Please provide a JSON response with the following fields:
 - "suggested_fix": "Concrete, minimal code fix suggestion"
 
 Respond ONLY with valid JSON."""
+
+
+def build_batch_user_prompt(
+    findings: list[Finding],
+    code_slices: list[str],
+    deterministic_evidence: list[str],
+) -> str:
+    """Build a batched user prompt for multiple findings."""
+    blocks = []
+    for i, (finding, code_slice, evidence) in enumerate(zip(findings, code_slices, deterministic_evidence), 1):
+        blocks.append(f"""## Finding {i}
+- **Rule ID**: {finding.rule_id or 'N/A'}
+- **Category**: {finding.category.value}
+- **Severity**: {finding.severity}/5 (raw: {finding.raw_severity})
+- **CWE IDs**: {', '.join(finding.cwe_ids) if finding.cwe_ids else 'N/A'}
+- **File**: {finding.file or 'N/A'}
+- **Lines**: {finding.line_start}-{finding.line_end if finding.line_end else finding.line_start}
+- **Description**: {finding.description}
+
+## Code Context {i}
+```
+{code_slice}
+```
+
+## Deterministic Evidence {i}
+{evidence}""")
+
+    separator = "\n\n---\n\n"
+    return f"""You are a senior application security engineer performing contextual vulnerability analysis.
+You are given multiple security findings from static analysis tools, along with deterministic evidence from code property graph analysis (reachability, taint tracking).
+
+Your task is to provide a structured assessment of each finding's real-world exploitability in context.
+
+Guidelines:
+- Be precise and conservative - only rate HIGH exploitability if there's clear evidence
+- Consider the deterministic evidence as ground truth for reachability/taint
+- The code slices show the relevant context; findings may be false positives
+- Consider mitigating factors: input validation, sanitization, authorization checks, etc.
+- Provide a confidence score reflecting your certainty (0-100)
+- Suggest a concrete, minimal fix when applicable
+
+{separator.join(blocks)}
+
+## Assessment Required
+Please provide a JSON array response with one object per finding (in order):
+[
+  {{
+    "exploitability": "low" | "medium" | "high",
+    "impact": "low" | "medium" | "high",
+    "scope": "local" | "component" | "system",
+    "verdict": "likely_exploitable" | "likely_safe" | "uncertain",
+    "confidence": 0-100,
+    "rationale": "Brief explanation",
+    "suggested_fix": "Concrete, minimal code fix suggestion"
+  }},
+  ...
+]
+
+Respond ONLY with valid JSON array."""
 
 
 class LLMProviderFactory:

@@ -46,6 +46,9 @@ dev = [
     "types-PyYAML>=6.0.0",
 ]
 
+[project.scripts]
+vulcan = "vulcan.cli:app"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["vulcan*"]

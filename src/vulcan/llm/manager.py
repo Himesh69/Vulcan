@@ -101,8 +101,26 @@ class LLMManager:
         # Limit to budget
         candidates = candidates[:self.gate.max_calls - self.gate.calls_made]
 
-        logger.info(f"Sending {len(candidates)} ambiguous findings to LLM")
+        batch_size = max(1, self.config.batch_size)
 
+        if batch_size > 1:
+            logger.info(f"Sending {len(candidates)} ambiguous findings to LLM in batches of {batch_size}")
+            await self._enrich_batched(candidates, has_api_key)
+        else:
+            logger.info(f"Sending {len(candidates)} ambiguous findings to LLM (no batching)")
+            await self._enrich_sequential(candidates, has_api_key)
+
+        logger.info(
+            f"LLM enrichment complete: {self.gate.calls_made} calls, "
+            f"{self.gate.cache_hits} cache hits, "
+            f"{self.gate.skipped_budget} skipped (budget), "
+            f"{self.gate.skipped_no_key} skipped (no key)"
+        )
+
+        return findings
+
+    async def _enrich_sequential(self, candidates: list, has_api_key: bool):
+        """Process findings sequentially (original behavior)."""
         # Process candidates concurrently with semaphore
         semaphore = asyncio.Semaphore(self.config.concurrency)
 
@@ -126,14 +144,99 @@ class LLMManager:
             else:
                 finding.analysis_status.append("llm_failed")
 
-        logger.info(
-            f"LLM enrichment complete: {self.gate.calls_made} calls, "
-            f"{self.gate.cache_hits} cache hits, "
-            f"{self.gate.skipped_budget} skipped (budget), "
-            f"{self.gate.skipped_no_key} skipped (no key)"
-        )
+    async def _enrich_batched(self, candidates: list, has_api_key: bool):
+        """Process findings in batches."""
+        batch_size = self.config.batch_size
 
-        return findings
+        # Group candidates into batches
+        for i in range(0, len(candidates), batch_size):
+            batch = candidates[i:i + batch_size]
+
+            # Check gate for each finding in batch
+            valid_batch = []
+            for finding in batch:
+                if self.gate.should_call_llm(finding, has_api_key):
+                    valid_batch.append(finding)
+                elif self.gate.calls_made >= self.gate.max_calls:
+                    self.gate.record_skip_budget()
+                else:
+                    self.gate.record_skip_no_key()
+
+            if not valid_batch:
+                continue
+
+            # Extract code slices and evidence for batch
+            code_slices = []
+            evidence_list = []
+            for finding in valid_batch:
+                code_slice = None
+                if hasattr(self, 'workspace') and self.workspace:
+                    from vulcan.analysis import get_slice_for_llm
+                    code_slice = get_slice_for_llm(finding, self.workspace)
+                if not code_slice:
+                    code_slice = "Code slice not available"
+                code_slices.append(code_slice)
+                evidence_list.append(self._build_deterministic_evidence(finding))
+
+            # Check cache for each finding in batch
+            uncached_batch = []
+            uncached_slices = []
+            uncached_evidence = []
+            cached_results = {}
+
+            for j, finding in enumerate(valid_batch):
+                cached = self.cache.get(
+                    finding_id=finding.id,
+                    code_slice=code_slices[j],
+                    model=self.config.model,
+                    prompt_version=self.prompt_version,
+                )
+                if cached:
+                    logger.debug(f"LLM cache hit for {finding.id}")
+                    self.gate.record_call(cached=True)
+                    self.gate.cache_hits += 1
+                    cached_results[finding.id] = cached
+                else:
+                    uncached_batch.append(finding)
+                    uncached_slices.append(code_slices[j])
+                    uncached_evidence.append(evidence_list[j])
+
+            # Process uncached findings in batch
+            if uncached_batch:
+                try:
+                    assessments = await self.provider.assess_batch(
+                        uncached_batch,
+                        uncached_slices,
+                        uncached_evidence,
+                        self.prompt_version,
+                    )
+
+                    # Cache and apply results
+                    for j, assessment in enumerate(assessments):
+                        finding = uncached_batch[j]
+                        self.cache.set(
+                            finding_id=finding.id,
+                            code_slice=uncached_slices[j],
+                            model=self.config.model,
+                            prompt_version=self.prompt_version,
+                            assessment=assessment,
+                        )
+                        cached_results[finding.id] = assessment
+
+                except Exception as e:
+                    logger.error(f"LLM batch assessment failed: {e}")
+                    for finding in uncached_batch:
+                        finding.analysis_status.append(f"llm_error:{e}")
+                    continue
+
+            # Apply all results (cached + new)
+            for finding in valid_batch:
+                if finding.id in cached_results:
+                    finding.llm = cached_results[finding.id]
+                    finding.analysis_status.append("llm_assessed")
+                    self.gate.record_call()
+                else:
+                    finding.analysis_status.append("llm_failed")
 
     async def _assess_single(self, finding, has_api_key: bool):
         """Assess a single finding with LLM."""
