@@ -473,10 +473,14 @@ class VulcanConfig(BaseModel):
     """Main VULCAN configuration."""
     model_config = ConfigDict(extra="forbid")
 
-    # Scanners
+    # Trivy
     enable_trivy: bool = True
-    enable_sonarcloud: bool = True
     trivy_exclude_paths: list[str] = Field(default_factory=list)
+    trivy_cache_dir: str = "/tmp/trivy-cache"
+    trivy_db_repository: str = "ghcr.io/aquasecurity/trivy-db:2"
+
+    # SonarCloud
+    enable_sonarcloud: bool = True
     sonar_project_key: str | None = None
     sonar_organization: str | None = None
     sonar_host_url: str = "https://sonarcloud.io"
@@ -494,6 +498,7 @@ class VulcanConfig(BaseModel):
 
     # Joern
     joern: JoernConfig = Field(default_factory=JoernConfig)
+    joern_java_opts: str = "-Xmx3g"
 
     # EPSS
     epss: EPSSConfig = Field(default_factory=EPSSConfig)

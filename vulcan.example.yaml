@@ -85,6 +85,17 @@ llm:
   # Ollama host (for local development)
   ollama_host: "http://host.docker.internal:11434"
 
+  # Batch size for LLM calls (1 = no batching, >1 = batch multiple findings per call)
+  # Useful for free tier providers (OpenRouter, NVIDIA NIM) to reduce RPM/RPD
+  batch_size: 1
+
+  # Rate limiting (0 = no limit)
+  # RPM: requests per minute
+  rate_limit_rpm: 0
+
+  # RPD: requests per day
+  rate_limit_rpd: 0
+
 # =============================================================================
 # Joern Configuration
 # =============================================================================

@@ -62,7 +62,7 @@ ENV_MAPPING = {
 
     # Joern
     "JOERN_MEMORY_MB": "joern.memory_mb",
-    "JAVA_OPTS": "joern.java_opts",
+    "JAVA_OPTS": "joern_java_opts",
 
     # General
     "VULCAN_CONFIG": "config_path",
