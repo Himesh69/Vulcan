@@ -58,7 +58,6 @@ class PriorityTier(str, Enum):
 
 
 class LLMProvider(str, Enum):
-    ANTHROPIC = "anthropic"
     OLLAMA = "ollama"
     OPENAI = "openai"
     AZURE_OPENAI = "azure_openai"
@@ -398,8 +397,8 @@ class LLMConfig(BaseModel):
     """LLM configuration."""
     model_config = ConfigDict(extra="forbid")
 
-    provider: LLMProvider = LLMProvider.ANTHROPIC
-    model: str = "claude-3-5-sonnet-latest"
+    provider: LLMProvider = LLMProvider.OPENAI
+    model: str = "gpt-4o-mini"
     max_calls: int = 25
     temperature: float = 0.0
     max_retries: int = 2
@@ -414,7 +413,6 @@ class LLMConfig(BaseModel):
     rate_limit_rpd: int = 0  # 0 = no limit
 
     # API keys (loaded from env by config loader)
-    anthropic_api_key: str | None = None
     openai_api_key: str | None = None
     openai_base_url: str | None = None
     openrouter_api_key: str | None = None
@@ -436,9 +434,7 @@ class LLMConfig(BaseModel):
             "rate_limit_rpd": self.rate_limit_rpd,
         }
 
-        if self.provider == LLMProvider.ANTHROPIC:
-            base["api_key"] = getattr(self, 'anthropic_api_key', None)
-        elif self.provider == LLMProvider.OPENAI:
+        if self.provider == LLMProvider.OPENAI:
             base["api_key"] = getattr(self, 'openai_api_key', None)
             base["base_url"] = getattr(self, 'openai_base_url', None)
         elif self.provider == LLMProvider.OLLAMA:

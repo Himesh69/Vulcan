@@ -146,7 +146,7 @@ def scan(
 
     # Override config with CLI flags
     if no_llm:
-        vulcan_config.llm.provider = LLMProvider.ANTHROPIC  # Will be checked in gate
+        vulcan_config.llm.provider = LLMProvider.OPENAI  # Will be checked in gate
         vulcan_config.llm.max_calls = 0
     if llm_provider:
         vulcan_config.llm.provider = llm_provider

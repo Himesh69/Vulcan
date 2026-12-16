@@ -50,7 +50,6 @@ ENV_MAPPING = {
     "SONAR_HOST_URL": "sonar_host_url",
 
     # LLM
-    "ANTHROPIC_API_KEY": "anthropic_api_key",
     "VULCAN_LLM_PROVIDER": "llm.provider",
     "VULCAN_LLM_MODEL": "llm.model",
     "OLLAMA_HOST": "llm.ollama_host",
@@ -149,8 +148,7 @@ def load_config(config_path: str | None = None) -> VulcanConfig:
             _set_nested(config_dict, config_key, value)
 
     # 3. Handle special env vars not in mapping
-    if "ANTHROPIC_API_KEY" in os.environ:
-        config_dict.setdefault("anthropic_api_key", os.environ["ANTHROPIC_API_KEY"])
+    # (none needed - all mapped via ENV_MAPPING)
 
     # 4. Validate and create config object
     try:

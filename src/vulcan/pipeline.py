@@ -208,8 +208,7 @@ class Pipeline:
 
         # Determine if API key is available
         has_api_key = bool(
-            self.config.llm.anthropic_api_key
-            or self.config.llm.openai_api_key
+            self.config.llm.openai_api_key
             or self.config.llm.openrouter_api_key
         )
 

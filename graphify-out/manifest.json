@@ -1,0 +1,329 @@
+{
+  "demo-repo/app.py": {
+    "mtime": 1797164763.9134953,
+    "seen": 1797415168.8112772,
+    "ast_hash": "e67cd4e9e7935f4e08e98e8447fd6f33",
+    "semantic_hash": "e67cd4e9e7935f4e08e98e8447fd6f33"
+  },
+  "demo-repo/ground_truth.yaml": {
+    "mtime": 1797164753.8935468,
+    "seen": 1797415168.8113163,
+    "ast_hash": "cc8d70193c6199a5bf4eeaf15715b90e",
+    "semantic_hash": "cc8d70193c6199a5bf4eeaf15715b90e"
+  },
+  "examples/ci/azure-pipelines.yml": {
+    "mtime": 1797164753.8970842,
+    "seen": 1797415168.8113341,
+    "ast_hash": "5acb90781b381798372e564038bfbf39",
+    "semantic_hash": "5acb90781b381798372e564038bfbf39"
+  },
+  "examples/ci/github-actions.yml": {
+    "mtime": 1797164753.8970842,
+    "seen": 1797415168.8113503,
+    "ast_hash": "2dc5dbf4e62a2d6293e953986c25d018",
+    "semantic_hash": "2dc5dbf4e62a2d6293e953986c25d018"
+  },
+  "examples/ci/gitlab-ci.yml": {
+    "mtime": 1797164753.8970842,
+    "seen": 1797415168.8113637,
+    "ast_hash": "190c3eed4d29b71de9878f4392f6d02f",
+    "semantic_hash": "190c3eed4d29b71de9878f4392f6d02f"
+  },
+  "generate_pdf.py": {
+    "mtime": 1797361818.621453,
+    "seen": 1797415168.8113763,
+    "ast_hash": "a53cde4bab51508617d312e76eee3ee0",
+    "semantic_hash": "a53cde4bab51508617d312e76eee3ee0"
+  },
+  "joern/profiles/python.yaml": {
+    "mtime": 1797164753.8979983,
+    "seen": 1797415168.8113873,
+    "ast_hash": "521e397ac30bf645bf508958cd23cd66",
+    "semantic_hash": "521e397ac30bf645bf508958cd23cd66"
+  },
+  "pyproject.toml": {
+    "mtime": 1797188920.6758003,
+    "seen": 1797415168.8114376,
+    "ast_hash": "b89aa7282741028ca5953e737416704a",
+    "semantic_hash": "b89aa7282741028ca5953e737416704a"
+  },
+  "rules/sanitizers.yaml": {
+    "mtime": 1797164753.8979983,
+    "seen": 1797415168.8114536,
+    "ast_hash": "85276e35703ed0ee42a032a600ab5ca6",
+    "semantic_hash": "85276e35703ed0ee42a032a600ab5ca6"
+  },
+  "rules/vuln_symbols.yaml": {
+    "mtime": 1797164753.8990815,
+    "seen": 1797415168.811467,
+    "ast_hash": "b3fb7a1e9ab9be6154bdf7910000df90",
+    "semantic_hash": "b3fb7a1e9ab9be6154bdf7910000df90"
+  },
+  "scripts/evaluate.py": {
+    "mtime": 1797184423.5700102,
+    "seen": 1797415168.8114774,
+    "ast_hash": "2d8b631e8f5083d3cf80ff4935faca45",
+    "semantic_hash": "2d8b631e8f5083d3cf80ff4935faca45"
+  },
+  "src/vulcan/__init__.py": {
+    "mtime": 1797164753.8997717,
+    "seen": 1797415168.811489,
+    "ast_hash": "51cd3135997a21dfbb7eb95b962f3cd8",
+    "semantic_hash": "51cd3135997a21dfbb7eb95b962f3cd8"
+  },
+  "src/vulcan/analysis/__init__.py": {
+    "mtime": 1797164753.900412,
+    "seen": 1797415168.8115015,
+    "ast_hash": "2c274c770f43ef2b6e4c2b903b083a00",
+    "semantic_hash": "2c274c770f43ef2b6e4c2b903b083a00"
+  },
+  "src/vulcan/analysis/buckets.py": {
+    "mtime": 1797187132.9837945,
+    "seen": 1797415168.8115153,
+    "ast_hash": "6f2f162f248242f76365605e6b1bed70",
+    "semantic_hash": "6f2f162f248242f76365605e6b1bed70"
+  },
+  "src/vulcan/analysis/confidence.py": {
+    "mtime": 1797187142.6561358,
+    "seen": 1797415168.811528,
+    "ast_hash": "dc3b8ab454e94c743b3eb28b62cf7276",
+    "semantic_hash": "dc3b8ab454e94c743b3eb28b62cf7276"
+  },
+  "src/vulcan/analysis/joern_runner.py": {
+    "mtime": 1797411088.2814765,
+    "seen": 1797415168.81154,
+    "ast_hash": "ffad56fdfb47ced385ecdb37b2e6bf05",
+    "semantic_hash": "ffad56fdfb47ced385ecdb37b2e6bf05"
+  },
+  "src/vulcan/analysis/slices.py": {
+    "mtime": 1797187219.4482245,
+    "seen": 1797415168.811553,
+    "ast_hash": "4111d8ee8796ec928c03bb08f85aded5",
+    "semantic_hash": "4111d8ee8796ec928c03bb08f85aded5"
+  },
+  "src/vulcan/classify.py": {
+    "mtime": 1797164753.9018834,
+    "seen": 1797415168.8115654,
+    "ast_hash": "5b2470b161bbfc1a1ee120782eae80bc",
+    "semantic_hash": "5b2470b161bbfc1a1ee120782eae80bc"
+  },
+  "src/vulcan/cli.py": {
+    "mtime": 1797409961.940528,
+    "seen": 1797415168.811577,
+    "ast_hash": "8e58eec8aa8d24449147a7d49d0e168d",
+    "semantic_hash": "8e58eec8aa8d24449147a7d49d0e168d"
+  },
+  "src/vulcan/config.py": {
+    "mtime": 1797401836.9901028,
+    "seen": 1797415168.8115895,
+    "ast_hash": "971185bd76e6b9a19388d16b17218374",
+    "semantic_hash": "971185bd76e6b9a19388d16b17218374"
+  },
+  "src/vulcan/ingest/__init__.py": {
+    "mtime": 1797164753.9018834,
+    "seen": 1797415168.8116014,
+    "ast_hash": "00b29aac4be8edac13f249ffa2c6fa5b",
+    "semantic_hash": "00b29aac4be8edac13f249ffa2c6fa5b"
+  },
+  "src/vulcan/ingest/epss.py": {
+    "mtime": 1797164753.9041543,
+    "seen": 1797415168.8116143,
+    "ast_hash": "b3967d0033b967e82e3ea14641870b28",
+    "semantic_hash": "b3967d0033b967e82e3ea14641870b28"
+  },
+  "src/vulcan/ingest/normalize.py": {
+    "mtime": 1797164753.9041543,
+    "seen": 1797415168.8116271,
+    "ast_hash": "27c2c375cdf3111b446466ff7eafe1cf",
+    "semantic_hash": "27c2c375cdf3111b446466ff7eafe1cf"
+  },
+  "src/vulcan/ingest/sonarcloud.py": {
+    "mtime": 1797164753.9041543,
+    "seen": 1797415168.81164,
+    "ast_hash": "9dc21da37eb5da77ecef47633d795324",
+    "semantic_hash": "9dc21da37eb5da77ecef47633d795324"
+  },
+  "src/vulcan/ingest/trivy.py": {
+    "mtime": 1797164753.9041543,
+    "seen": 1797415168.8116527,
+    "ast_hash": "c09ab1c2eea633fe5336f6512ce948a7",
+    "semantic_hash": "c09ab1c2eea633fe5336f6512ce948a7"
+  },
+  "src/vulcan/llm/__init__.py": {
+    "mtime": 1797184276.2298226,
+    "seen": 1797415168.811665,
+    "ast_hash": "fbcd7862da03837d539d60cd120738fe",
+    "semantic_hash": "fbcd7862da03837d539d60cd120738fe"
+  },
+  "src/vulcan/llm/base.py": {
+    "mtime": 1797337592.6445916,
+    "seen": 1797415168.8116782,
+    "ast_hash": "dd419ec255c9dbb3272c9eaf93251806",
+    "semantic_hash": "dd419ec255c9dbb3272c9eaf93251806"
+  },
+  "src/vulcan/llm/cache.py": {
+    "mtime": 1797164753.905731,
+    "seen": 1797415168.8116906,
+    "ast_hash": "203a903dbd2fe1190d49f1c96fb63a14",
+    "semantic_hash": "203a903dbd2fe1190d49f1c96fb63a14"
+  },
+  "src/vulcan/llm/gate.py": {
+    "mtime": 1797164753.905731,
+    "seen": 1797415168.811703,
+    "ast_hash": "4c1278ad45c4f0a2025a28566b8da570",
+    "semantic_hash": "4c1278ad45c4f0a2025a28566b8da570"
+  },
+  "src/vulcan/llm/manager.py": {
+    "mtime": 1797338136.840442,
+    "seen": 1797415168.8117151,
+    "ast_hash": "44e82abf91b201e8429da8884f0450dc",
+    "semantic_hash": "44e82abf91b201e8429da8884f0450dc"
+  },
+  "src/vulcan/llm/prompts.py": {
+    "mtime": 1797164753.905731,
+    "seen": 1797415168.8117278,
+    "ast_hash": "b607e817dd0cb86ea144b83f1ec8073c",
+    "semantic_hash": "b607e817dd0cb86ea144b83f1ec8073c"
+  },
+  "src/vulcan/llm/providers.py": {
+    "mtime": 1797337879.000729,
+    "seen": 1797415168.8117402,
+    "ast_hash": "00ee84843e6099cbf6c17b0c61b2905f",
+    "semantic_hash": "00ee84843e6099cbf6c17b0c61b2905f"
+  },
+  "src/vulcan/llm/schema.py": {
+    "mtime": 1797164753.905731,
+    "seen": 1797415168.8117526,
+    "ast_hash": "006b6f00faf8d5d3cc36b3f15bd8c247",
+    "semantic_hash": "006b6f00faf8d5d3cc36b3f15bd8c247"
+  },
+  "src/vulcan/models.py": {
+    "mtime": 1797401823.9559095,
+    "seen": 1797415168.8117647,
+    "ast_hash": "d9049014e1f1b344003391c7c7358ec8",
+    "semantic_hash": "d9049014e1f1b344003391c7c7358ec8"
+  },
+  "src/vulcan/pipeline.py": {
+    "mtime": 1797410297.8013718,
+    "seen": 1797415168.8117762,
+    "ast_hash": "92846c8b209c14ad6ba5676cf63fb325",
+    "semantic_hash": "92846c8b209c14ad6ba5676cf63fb325"
+  },
+  "src/vulcan/report/__init__.py": {
+    "mtime": 1797164753.905731,
+    "seen": 1797415168.8117878,
+    "ast_hash": "d27588c8d4d0e8d72e1f6cef39df5c28",
+    "semantic_hash": "d27588c8d4d0e8d72e1f6cef39df5c28"
+  },
+  "src/vulcan/report/html.py": {
+    "mtime": 1797164753.907195,
+    "seen": 1797415168.8118005,
+    "ast_hash": "bf76c80538246f9c6188498b08955b7a",
+    "semantic_hash": "bf76c80538246f9c6188498b08955b7a"
+  },
+  "src/vulcan/report/json_writer.py": {
+    "mtime": 1797164753.907195,
+    "seen": 1797415168.8118134,
+    "ast_hash": "cc26edf0e4e3c148d5ffd0e9f13c2dec",
+    "semantic_hash": "cc26edf0e4e3c148d5ffd0e9f13c2dec"
+  },
+  "src/vulcan/report/markdown.py": {
+    "mtime": 1797164753.907195,
+    "seen": 1797415168.811826,
+    "ast_hash": "38f8459f9ee495778a39d29580f7f0d3",
+    "semantic_hash": "38f8459f9ee495778a39d29580f7f0d3"
+  },
+  "src/vulcan/scoring.py": {
+    "mtime": 1797164753.907195,
+    "seen": 1797415168.8118386,
+    "ast_hash": "bd1cd60f0cd0f6d6fc1a6dbadacc4e3b",
+    "semantic_hash": "bd1cd60f0cd0f6d6fc1a6dbadacc4e3b"
+  },
+  "src/vulcan/util/__init__.py": {
+    "mtime": 1797164753.907195,
+    "seen": 1797415168.81185,
+    "ast_hash": "676fc5e666edaf8e4e00f92c3eb107e5",
+    "semantic_hash": "676fc5e666edaf8e4e00f92c3eb107e5"
+  },
+  "src/vulcan/util/logging.py": {
+    "mtime": 1797164753.9091377,
+    "seen": 1797415168.8118627,
+    "ast_hash": "033254f8a009bd71e41d78c3f12a7ef1",
+    "semantic_hash": "033254f8a009bd71e41d78c3f12a7ef1"
+  },
+  "src/vulcan/util/redact.py": {
+    "mtime": 1797164753.9091377,
+    "seen": 1797415168.8118753,
+    "ast_hash": "c306c28a46e8adc58365bd1d596a6ff9",
+    "semantic_hash": "c306c28a46e8adc58365bd1d596a6ff9"
+  },
+  "src/vulcan/util/subprocess.py": {
+    "mtime": 1797164753.9091377,
+    "seen": 1797415168.8118882,
+    "ast_hash": "883de6d08b75af95b9a89a4908b9ba94",
+    "semantic_hash": "883de6d08b75af95b9a89a4908b9ba94"
+  },
+  "tests/fault_injection/test_faults.py": {
+    "mtime": 1797185370.2348,
+    "seen": 1797415168.8119004,
+    "ast_hash": "42df134a9fa35bbb7c3a25f955f1c6c5",
+    "semantic_hash": "42df134a9fa35bbb7c3a25f955f1c6c5"
+  },
+  "tests/fixtures/joern_results.json": {
+    "mtime": 1797164753.9091377,
+    "seen": 1797415168.8119128,
+    "ast_hash": "b0fbb24336651c757c98ecab7232ab52",
+    "semantic_hash": "b0fbb24336651c757c98ecab7232ab52",
+    "ast_empty": true
+  },
+  "tests/fixtures/sonar_issues.json": {
+    "mtime": 1797164753.9103274,
+    "seen": 1797415168.811914,
+    "ast_hash": "32b06b75eb68833187efa03d9a41f0a5",
+    "semantic_hash": "32b06b75eb68833187efa03d9a41f0a5",
+    "ast_empty": true
+  },
+  "tests/fixtures/trivy.json": {
+    "mtime": 1797164753.9103274,
+    "seen": 1797415168.811915,
+    "ast_hash": "61472a265ff65e9789d4c4aee0bd8b22",
+    "semantic_hash": "61472a265ff65e9789d4c4aee0bd8b22",
+    "ast_empty": true
+  },
+  "tests/unit/test_classify.py": {
+    "mtime": 1797164753.9110217,
+    "seen": 1797415168.811916,
+    "ast_hash": "bf58140d944bae607ebbd680253068cb",
+    "semantic_hash": "bf58140d944bae607ebbd680253068cb"
+  },
+  "tests/unit/test_epss.py": {
+    "mtime": 1797164753.9110217,
+    "seen": 1797415168.811928,
+    "ast_hash": "376b31f903afc0da8bc920015c9d89d5",
+    "semantic_hash": "376b31f903afc0da8bc920015c9d89d5"
+  },
+  "tests/unit/test_normalize.py": {
+    "mtime": 1797164753.9110217,
+    "seen": 1797415168.8119395,
+    "ast_hash": "0654b9867d2f0a36945ce2e22f97a651",
+    "semantic_hash": "0654b9867d2f0a36945ce2e22f97a651"
+  },
+  "tests/unit/test_sonarcloud.py": {
+    "mtime": 1797164753.9110217,
+    "seen": 1797415168.811951,
+    "ast_hash": "54547312a964c1ed01a80358afbeda8c",
+    "semantic_hash": "54547312a964c1ed01a80358afbeda8c"
+  },
+  "tests/unit/test_trivy.py": {
+    "mtime": 1797164753.9110217,
+    "seen": 1797415168.8119621,
+    "ast_hash": "2704771bee720e4247ff0eaa730837e5",
+    "semantic_hash": "2704771bee720e4247ff0eaa730837e5"
+  },
+  "vulcan.example.yaml": {
+    "mtime": 1797338894.14324,
+    "seen": 1797415168.8119736,
+    "ast_hash": "d41021f1237bc502e2e1e5f5da0cba5d",
+    "semantic_hash": "d41021f1237bc502e2e1e5f5da0cba5d"
+  }
+}
