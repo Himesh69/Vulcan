@@ -457,8 +457,8 @@ def reachabilityToJson(r: ReachabilityResult): ujson.Value = {
 def taintToJson(t: TaintResult): ujson.Value = {
   ujson.Obj(
     "status" -> t.status,
-    "source" -> t.source,
-    "sink" -> t.sink,
+    "source" -> t.source.map(ujson.Str(_)).getOrElse(ujson.Null),
+    "sink" -> t.sink.map(ujson.Str(_)).getOrElse(ujson.Null),
     "path" -> t.path.map(p => ujson.Obj("file" -> p.file, "line" -> p.line, "code" -> p.code)),
     "sanitizers_found" -> t.sanitizersFound,
     "notes" -> t.notes

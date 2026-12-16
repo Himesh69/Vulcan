@@ -299,10 +299,14 @@ def apply_joern_results(
         if "taint" in result:
             t = result["taint"]
             from vulcan.models import TaintPathStep, TaintResult, TaintStatus
+            raw_source = t.get("source")
+            raw_sink = t.get("sink")
+            source = (raw_source[0] if raw_source else None) if isinstance(raw_source, list) else raw_source
+            sink = (raw_sink[0] if raw_sink else None) if isinstance(raw_sink, list) else raw_sink
             finding.taint = TaintResult(
                 status=TaintStatus(t.get("status", "ambiguous")),
-                source=t.get("source"),
-                sink=t.get("sink"),
+                source=source,
+                sink=sink,
                 path=[
                     TaintPathStep(file=p["file"], line=p["line"], code=p["code"])
                     for p in t.get("path", [])
