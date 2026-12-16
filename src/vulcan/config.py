@@ -55,6 +55,12 @@ ENV_MAPPING = {
     "VULCAN_LLM_MODEL": "llm.model",
     "OLLAMA_HOST": "llm.ollama_host",
     "VULCAN_MAX_LLM_CALLS": "llm.max_calls",
+    "VULCAN_BATCH_SIZE": "llm.batch_size",
+    "VULCAN_RATE_LIMIT_RPM": "llm.rate_limit_rpm",
+    "VULCAN_RATE_LIMIT_RPD": "llm.rate_limit_rpd",
+    "OPENAI_API_KEY": "llm.openai_api_key",
+    "OPENAI_BASE_URL": "llm.openai_base_url",
+    "OPENROUTER_API_KEY": "llm.openrouter_api_key",
 
     # Trivy
     "TRIVY_CACHE_DIR": "trivy_cache_dir",
@@ -80,7 +86,8 @@ def _parse_env_value(key: str, value: str) -> Any:
         return value.lower() == "true"
 
     # Integer
-    if key in ("VULCAN_MAX_LLM_CALLS", "JOERN_MEMORY_MB", "VULCAN_VERBOSE", "VULCAN_RESUME"):
+    if key in ("VULCAN_MAX_LLM_CALLS", "JOERN_MEMORY_MB", "VULCAN_VERBOSE", "VULCAN_RESUME",
+               "VULCAN_BATCH_SIZE", "VULCAN_RATE_LIMIT_RPM", "VULCAN_RATE_LIMIT_RPD"):
         try:
             return int(value)
         except ValueError:
@@ -132,6 +139,8 @@ def load_config(config_path: str | None = None) -> VulcanConfig:
         with open(yaml_path) as f:
             yaml_config = yaml.safe_load(f) or {}
         config_dict = _merge_dicts(config_dict, yaml_config)
+        # Flatten nested sections to match VulcanConfig flat fields
+        config_dict = _flatten_config(config_dict)
 
     # 2. Apply environment variable overrides
     for env_var, config_key in ENV_MAPPING.items():
@@ -185,6 +194,84 @@ def _merge_dicts(base: dict, override: dict) -> dict:
         else:
             result[key] = value
     return result
+
+
+def _flatten_config(config_dict: dict[str, Any]) -> dict[str, Any]:
+    """
+    Flatten nested YAML config sections to match VulcanConfig flat fields.
+
+    Maps nested sections to flat fields that VulcanConfig expects.
+    Nested models (llm, joern, epss, scoring_weights, tier_thresholds) are kept as-is.
+    """
+    flattened = config_dict.copy()
+
+    # Trivy section -> flat fields
+    if "trivy" in config_dict:
+        trivy = config_dict["trivy"]
+        if isinstance(trivy, dict):
+            if "exclude_paths" in trivy:
+                flattened["trivy_exclude_paths"] = trivy["exclude_paths"]
+            if "cache_dir" in trivy:
+                flattened["trivy_cache_dir"] = trivy["cache_dir"]
+            if "db_repository" in trivy:
+                flattened["trivy_db_repository"] = trivy["db_repository"]
+            if "enabled" in trivy:
+                flattened["enable_trivy"] = trivy["enabled"]
+        # Remove the nested section to avoid extra=forbid error
+        flattened.pop("trivy", None)
+
+    # SonarCloud section -> flat fields
+    if "sonar" in config_dict:
+        sonar = config_dict["sonar"]
+        if isinstance(sonar, dict):
+            if "project_key" in sonar:
+                flattened["sonar_project_key"] = sonar["project_key"]
+            if "organization" in sonar:
+                flattened["sonar_organization"] = sonar["organization"]
+            if "host_url" in sonar:
+                flattened["sonar_host_url"] = sonar["host_url"]
+            if "enabled" in sonar:
+                flattened["enable_sonarcloud"] = sonar["enabled"]
+        flattened.pop("sonar", None)
+
+    # Joern section -> nested JoernConfig model (keep as-is if it matches)
+    # The model expects joern: JoernConfig, so we keep it
+
+    # EPSS section -> nested EPSSConfig model (keep as-is)
+
+    # Scoring section -> split into scoring_weights and tier_thresholds
+    if "scoring" in config_dict:
+        scoring = config_dict["scoring"]
+        if isinstance(scoring, dict):
+            if "weights" in scoring:
+                flattened["scoring_weights"] = scoring["weights"]
+            if "thresholds" in scoring:
+                flattened["tier_thresholds"] = scoring["thresholds"]
+        flattened.pop("scoring", None)
+
+    # Output section -> flat fields
+    if "output" in config_dict:
+        output = config_dict["output"]
+        if isinstance(output, dict):
+            if "directory" in output:
+                flattened["output_dir"] = output["directory"]
+            if "work_dir" in output:
+                flattened["work_dir"] = output["work_dir"]
+            if "fail_on" in output:
+                flattened["fail_on"] = output["fail_on"]
+            # formats is handled elsewhere (not in VulcanConfig)
+        flattened.pop("output", None)
+
+    # Language section -> flat field
+    if "language" in config_dict and isinstance(config_dict["language"], dict):
+        lang = config_dict["language"]
+        if "name" in lang:
+            flattened["language"] = lang["name"]
+        if "profile" in lang:
+            flattened["language_profile"] = lang["profile"]
+        flattened.pop("language", None)
+
+    return flattened
 
 
 def load_language_profile(profile_path: str | None = None) -> LanguageProfile:
