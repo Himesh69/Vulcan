@@ -435,10 +435,9 @@ async def run_sonar_scan(
     if result.returncode != 0:
         if "Automatic Analysis is enabled" in (result.stderr or "") or "Automatic Analysis is enabled" in (result.stdout or ""):
             logger.warning("SonarCloud Automatic Analysis is enabled; fetching existing issues/hotspots via API")
-            skip_ce_wait = True
         else:
-            logger.error("SonarScanner failed", stderr=result.stderr)
-            return []
+            logger.error("SonarScanner failed; falling back to existing SonarCloud API results", stderr=result.stderr)
+        skip_ce_wait = True
 
     ce_task_id = None
     if not skip_ce_wait:
