@@ -263,9 +263,10 @@ Guidelines:
 {separator.join(blocks)}
 
 ## Assessment Required
-Please provide a JSON array response with one object per finding (in order):
-[
-  {{
+Please provide a JSON object with an "assessments" array containing one object per finding (all {len(findings)} findings, in order):
+{{
+  "assessments": [
+    {{
     "exploitability": "low" | "medium" | "high",
     "impact": "low" | "medium" | "high",
     "scope": "local" | "component" | "system",
@@ -273,11 +274,12 @@ Please provide a JSON array response with one object per finding (in order):
     "confidence": 0-100,
     "rationale": "Brief explanation",
     "suggested_fix": "Concrete, minimal code fix suggestion"
-  }},
-  ...
-]
+    }},
+    ...
+  ]
+}}
 
-Respond ONLY with valid JSON array."""
+Respond ONLY with a valid JSON object matching the schema above."""
 
 
 class LLMProviderFactory:

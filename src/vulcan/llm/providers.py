@@ -189,16 +189,9 @@ class OpenAIProvider(BaseLLMProvider):
                     )
                     results.append(self._validate_assessment(assessment))
 
-                # Fall back to single-item calls for any items omitted by the model
-                for missing_idx in range(len(results), len(findings)):
-                    results.append(
-                        await self.assess_finding(
-                            findings[missing_idx],
-                            code_slices[missing_idx],
-                            deterministic_evidence[missing_idx],
-                            prompt_version,
-                        )
-                    )
+                # Pad any omitted items with fallback assessments (no extra API calls)
+                while len(results) < len(findings):
+                    results.append(self._fallback_assessment(30, "Omitted from batch LLM response"))
 
                 return results
 
