@@ -177,6 +177,8 @@ def scan(
         if result.get("gate_failed", False):
             raise typer.Exit(ExitCode.GATE_FAILED)
 
+    except typer.Exit:
+        raise
     except KeyboardInterrupt:
         console.print("\n[yellow]Scan interrupted by user[/yellow]")
         raise typer.Exit(ExitCode.INTERNAL_ERROR)
@@ -275,6 +277,8 @@ def analyze(
         if result.get("gate_failed", False):
             raise typer.Exit(ExitCode.GATE_FAILED)
 
+    except typer.Exit:
+        raise
     except KeyboardInterrupt:
         console.print("\n[yellow]Analysis interrupted[/yellow]")
         raise typer.Exit(ExitCode.INTERNAL_ERROR)

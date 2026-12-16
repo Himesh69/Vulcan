@@ -125,7 +125,10 @@ def run_joern_script(
     cmd = [
         "joern",
         "--script", str(script_path),
-        "--params", f"cpgFile={cpg_path},findingsFile={findings_input},outputFile={output_path},profileFile={profile_path}",
+        "--param", f"cpgFile={cpg_path}",
+        "--param", f"findingsFile={findings_input}",
+        "--param", f"outputFile={output_path}",
+        "--param", f"profileFile={profile_path}",
     ]
 
     import os

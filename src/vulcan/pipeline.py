@@ -34,7 +34,7 @@ from vulcan.models import (
     SourceTool,
     SummaryMetrics,
 )
-from vulcan.report import write_html_report, write_json_report, write_markdown_report
+from vulcan.report import write_html_report, write_json_report, write_markdown_report, write_sarif_report
 from vulcan.scoring import score_findings
 from vulcan.util.logging import get_logger, setup_logging
 
@@ -419,8 +419,7 @@ class Pipeline:
 
         # SARIF
         sarif_path = self.output_dir / "report.sarif"
-        write_json_report(report, sarif_path)  # JSON is valid SARIF base
-        logger.info(f"SARIF report written: {sarif_path}")
+        write_sarif_report(report, sarif_path)
 
     def _evaluate_gate(self, report: Report) -> GateResult:
         """Evaluate the exit gate."""

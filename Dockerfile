@@ -5,7 +5,7 @@ ARG TRIVY_VERSION=0.56.2
 ARG SONAR_SCANNER_VERSION=5.0.1.3006
 ARG JOERN_VERSION=4.0.708
 # jammy = glibc 2.35, older than bookworm's 2.36, so the JRE binaries run on the final image
-ARG JRE_IMAGE=eclipse-temurin:17-jre-jammy
+ARG JRE_IMAGE=eclipse-temurin:21-jre-jammy
 
 # ---------------------------------------------------------------------------
 # Source stages (nothing here ends up in the final image except what is COPY'd)
