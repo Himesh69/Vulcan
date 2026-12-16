@@ -193,12 +193,14 @@ def run_sonar_scanner(
 
 def parse_ce_task_output(scanner_output: str) -> str | None:
     """Extract CE task ID from sonar-scanner output."""
-    # Look for: "Analysis report uploaded. Task ID: xxx"
-    match = re.search(r"Task ID:\s*([a-zA-Z0-9]+)", scanner_output)
+    match = re.search(r"Task ID:\s*([a-zA-Z0-9_-]+)", scanner_output)
     if match:
         return match.group(1)
 
-    # Alternative: read from .scannerwork/report-task.txt
+    match = re.search(r"api/ce/task\?id=([a-zA-Z0-9_-]+)", scanner_output)
+    if match:
+        return match.group(1)
+
     return None
 
 
@@ -422,25 +424,32 @@ async def run_sonar_scan(
         host_url=host_url,
     )
 
+    skip_ce_wait = False
     if result.returncode != 0:
-        logger.error("SonarScanner failed", stderr=result.stderr)
-        return []
+        if "Automatic Analysis is enabled" in (result.stderr or "") or "Automatic Analysis is enabled" in (result.stdout or ""):
+            logger.warning("SonarCloud Automatic Analysis is enabled; fetching existing issues/hotspots via API")
+            skip_ce_wait = True
+        else:
+            logger.error("SonarScanner failed", stderr=result.stderr)
+            return []
 
-    # Extract CE task ID
-    ce_task_id = parse_ce_task_output(result.stdout)
+    ce_task_id = None
+    if not skip_ce_wait:
+        # Extract CE task ID
+        ce_task_id = parse_ce_task_output(result.stdout)
 
-    if not ce_task_id:
-        # Try reading from .scannerwork/report-task.txt
-        report_task = workspace / ".scannerwork" / "report-task.txt"
-        if report_task.exists():
-            content = report_task.read_text()
-            match = re.search(r"ceTaskId=([a-zA-Z0-9]+)", content)
-            if match:
-                ce_task_id = match.group(1)
+        if not ce_task_id:
+            for report_task in (Path("/tmp/.scannerwork/report-task.txt"), workspace / ".scannerwork" / "report-task.txt"):
+                if report_task.exists():
+                    content = report_task.read_text()
+                    match = re.search(r"ceTaskId=([a-zA-Z0-9_-]+)", content)
+                    if match:
+                        ce_task_id = match.group(1)
+                        break
 
-    if not ce_task_id:
-        logger.error("Could not extract CE task ID from SonarScanner output")
-        return []
+        if not ce_task_id:
+            logger.error("Could not extract CE task ID from SonarScanner output")
+            return []
 
     # Wait for analysis and fetch results
     async with SonarCloudClient(
@@ -450,12 +459,13 @@ async def run_sonar_scan(
         host_url=host_url,
     ) as client:
         try:
-            task = await client.wait_for_ce_task(ce_task_id)
-            analysis_id = task.get("analysisId")
+            if not skip_ce_wait and ce_task_id:
+                task = await client.wait_for_ce_task(ce_task_id)
+                analysis_id = task.get("analysisId")
 
-            if not analysis_id:
-                logger.error("No analysis ID in CE task result")
-                return []
+                if not analysis_id:
+                    logger.error("No analysis ID in CE task result")
+                    return []
 
             # Fetch issues and hotspots
             issues, hotspots = await fetch_sonar_results(client)

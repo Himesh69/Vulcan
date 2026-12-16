@@ -88,7 +88,7 @@ def build_cpg(
 
     logger.info("Building CPG", workspace=str(workspace), frontend=frontend, output=str(cpg_output))
 
-    result = run_command_sync(cmd, env=env, timeout=timeout_seconds, check=False)
+    result = run_command_sync(cmd, cwd=output_path.parent, env=env, timeout=timeout_seconds, check=False)
 
     if result.returncode != 0:
         logger.error("CPG build failed", stderr=result.stderr)
@@ -139,7 +139,7 @@ def run_joern_script(
 
     logger.info("Running Joern analysis script", script=str(script_path), cpg=str(cpg_path))
 
-    result = run_command_sync(cmd, env=env, timeout=timeout_seconds, check=False)
+    result = run_command_sync(cmd, cwd=output_path.parent, env=env, timeout=timeout_seconds, check=False)
 
     if result.returncode != 0:
         logger.error("Joern script failed", stderr=result.stderr)
