@@ -22,15 +22,6 @@ docs/
 examples/
 tests/
 scripts/
-joern/
-rules/
-*.md
-*.pdf
-*.yaml
-*.example.yaml
-Dockerfile
-generate_pdf.py
-pyproject.toml
 .vscode/
 .idea/
 .DS_Store
