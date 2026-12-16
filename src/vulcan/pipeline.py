@@ -18,9 +18,10 @@ from vulcan.classify import classify_findings, route_for_joern
 from vulcan.config import VulcanConfig
 from vulcan.ingest import (
     enrich_findings_with_epss,
-    run_sonar_scan_sync,
+    run_sonar_scan,
     run_trivy_scan,
 )
+from vulcan.llm import enrich_findings_with_llm
 from vulcan.models import (
     Finding,
     FindingBucket,
@@ -33,6 +34,8 @@ from vulcan.models import (
     SourceTool,
     SummaryMetrics,
 )
+from vulcan.report import write_html_report, write_json_report, write_markdown_report
+from vulcan.scoring import score_findings
 from vulcan.util.logging import get_logger, setup_logging
 
 logger = get_logger(__name__)
@@ -103,7 +106,7 @@ class Pipeline:
                 return json.load(f)
         return None
 
-    def run_scan(self, workspace_path: Path) -> dict[str, Any]:
+    async def run_scan(self, workspace_path: Path) -> dict[str, Any]:
         """
         Run full scan pipeline.
 
@@ -135,7 +138,7 @@ class Pipeline:
 
         if self.config.enable_sonarcloud:
             logger.info("Running SonarCloud scan")
-            sonar_findings = run_sonar_scan_sync(workspace_path, self.output_dir, self.config)
+            sonar_findings = await run_sonar_scan(workspace_path, self.output_dir, self.config)
         else:
             self.warnings.append("SonarCloud scanning disabled by config")
 
@@ -203,9 +206,17 @@ class Pipeline:
         stage.start()
         stage.findings_in = len(self.findings)
 
-        # TODO: LLM enrichment (M6)
-        logger.info("LLM enrichment not yet implemented - M6")
-        self.warnings.append("LLM enrichment not yet implemented - M6")
+        # Determine if API key is available
+        has_api_key = bool(
+            self.config.llm.anthropic_api_key
+            or self.config.llm.openai_api_key
+            or self.config.llm.openrouter_api_key
+        )
+
+        logger.info(f"Running LLM enrichment (has_api_key={has_api_key})")
+        self.findings = await enrich_findings_with_llm(
+            self.findings, self.config, workspace_path
+        )
 
         stage.finish(findings_out=len(self.findings))
         self._record_stage(stage)
@@ -215,9 +226,12 @@ class Pipeline:
         stage.start()
         stage.findings_in = len(self.findings)
 
-        # TODO: scoring (M7)
-        logger.info("Scoring not yet implemented - M7")
-        self.warnings.append("Scoring not yet implemented - M7")
+        logger.info("Running scoring and tiering")
+        self.findings = score_findings(
+            self.findings,
+            self.config.scoring_weights,
+            self.config.tier_thresholds,
+        )
 
         stage.finish(findings_out=len(self.findings))
         self._record_stage(stage)
@@ -392,8 +406,20 @@ class Pipeline:
         json_path.write_text(report.to_json())
         logger.info(f"Report written: {json_path}")
 
-        # Markdown and HTML will be implemented in M7
-        logger.info("Markdown/HTML reports not yet implemented - M7")
+        # Markdown
+        md_path = self.output_dir / "report.md"
+        write_markdown_report(report, md_path)
+        logger.info(f"Markdown report written: {md_path}")
+
+        # HTML
+        html_path = self.output_dir / "report.html"
+        write_html_report(report, html_path)
+        logger.info(f"HTML report written: {html_path}")
+
+        # SARIF
+        sarif_path = self.output_dir / "report.sarif"
+        write_json_report(report, sarif_path)  # JSON is valid SARIF base
+        logger.info(f"SARIF report written: {sarif_path}")
 
     def _evaluate_gate(self, report: Report) -> GateResult:
         """Evaluate the exit gate."""
@@ -420,17 +446,17 @@ class Pipeline:
         )
 
 
-def run_scan(
+async def run_scan(
     workspace_path: Path,
     output_path: Path,
     config: VulcanConfig,
 ) -> dict[str, Any]:
-    """Entry point for full scan (sync wrapper)."""
+    """Entry point for full scan (async)."""
     # Add workspace path to config for metadata
     config.workspace_path = workspace_path
 
     pipeline = Pipeline(config, output_path, output_path / "work")
-    return pipeline.run_scan(workspace_path)
+    return await pipeline.run_scan(workspace_path)
 
 
 def run_analyze(

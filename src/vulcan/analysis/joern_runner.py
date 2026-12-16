@@ -74,7 +74,6 @@ def build_cpg(
 
     cmd = [
         "joern-parse",
-        "--frontend", frontend,
         "--output", str(cpg_output),
         str(workspace),
     ]

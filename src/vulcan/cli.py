@@ -6,6 +6,7 @@ Main command-line interface using Typer.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Annotated
@@ -163,11 +164,11 @@ def scan(
 
     # Run the scan pipeline
     try:
-        result = run_scan(
+        result = asyncio.run(run_scan(
             workspace_path=path,
             output_path=output,
             config=vulcan_config,
-        )
+        ))
 
         # Print summary
         _print_scan_summary(result, console)

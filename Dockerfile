@@ -40,7 +40,7 @@ ARG JOERN_FRONTENDS="pysrc2cpg"
 ARG JOERN_ASSET="joern-cli-linux-x86_64.zip"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        wget unzip ca-certificates \
+        wget unzip ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Generic scanner zip = no bundled JRE (we reuse the one copied from the jre stage)
@@ -72,7 +72,7 @@ LABEL org.opencontainers.image.title="VULCAN" \
 
 # git only for SonarScanner SCM blame. Drop it if you set sonar.scm.disabled=true.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        git ca-certificates \
+        git ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=jre    /opt/java/openjdk            /opt/java/openjdk
