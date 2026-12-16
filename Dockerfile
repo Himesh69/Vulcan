@@ -102,14 +102,6 @@ ENV JAVA_HOME=/opt/java/openjdk \
     TRIVY_CACHE_DIR=/home/vulcan/.cache/trivy \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    # LLM/API env vars (overridden at runtime)
-    ANTHROPIC_API_KEY="" \
-    OPENAI_API_KEY="" \
-    OPENAI_BASE_URL="" \
-    OPENROUTER_API_KEY="" \
-    SONAR_TOKEN="" \
-    SONAR_PROJECT_KEY="" \
-    SONAR_ORGANIZATION="" \
     OLLAMA_HOST="http://host.docker.internal:11434"
 
 RUN groupadd -r vulcan \
