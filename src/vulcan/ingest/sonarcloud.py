@@ -146,8 +146,15 @@ class SonarCloudClient:
     async def get_rule(self, rule_key: str) -> dict:
         """Get rule details (cached)."""
         if rule_key not in self._rule_cache:
-            response = await self._request("GET", f"/api/rules/show?key={rule_key}")
-            self._rule_cache[rule_key] = response.json().get("rule", {})
+            try:
+                endpoint = f"/api/rules/show?key={rule_key}"
+                if self.organization:
+                    endpoint += f"&organization={self.organization}"
+                response = await self._request("GET", endpoint)
+                self._rule_cache[rule_key] = response.json().get("rule", {})
+            except Exception as e:
+                logger.warning(f"Failed to fetch Sonar rule {rule_key}: {e}")
+                self._rule_cache[rule_key] = {}
         return self._rule_cache[rule_key]
 
 
