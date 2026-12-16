@@ -1,2 +1,41 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+*.egg-info/
+.eggs/
+
+# Build
+build/
+dist/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.local
+
+# Docker
+.dockerignore
+
+# Generated
+graphify-out/
+*.log
+
+# VULCAN specific
 VULCAN_Software_Design_Specification.md:Zone.Identifier
 VULCAN_PRD.md:Zone.Identifier
