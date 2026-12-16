@@ -183,6 +183,7 @@ def run_sonar_scanner(
         "-Dsonar.organization=" + organization,
         "-Dsonar.projectKey=" + project_key,
         "-Dsonar.sources=.",
+        "-Dsonar.working.directory=/tmp/.scannerwork",
         "-Dsonar.qualitygate.wait=false",
     ]
 

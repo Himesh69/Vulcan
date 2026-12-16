@@ -104,5 +104,6 @@ class LLMCache:
 
 def create_llm_cache(config) -> LLMCache:
     """Create LLM cache from config."""
-    cache_path = Path(config.llm.cache_path) if hasattr(config.llm, 'cache_path') else Path("/output/.cache/llm")
+    llm_cfg = config.llm if hasattr(config, "llm") else config
+    cache_path = Path(getattr(llm_cfg, "cache_path", None) or "/tmp/.cache/llm")
     return LLMCache(cache_path)

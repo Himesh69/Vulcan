@@ -234,10 +234,8 @@ def analyzeCodeReachabilityAndTaint(
 
 def findMethodAtLocation(cpg: Cpg, file: String, line: Int): Option[Method] = {
   cpg.method.filter { m =>
-    m.location.exists { loc =>
-      loc.filename.endsWith(file) && 
-      loc.lineNumber.exists(l => l <= line && line <= loc.lineNumberEnd.getOrElse(l))
-    }
+    m.filename.endsWith(file) &&
+    m.lineNumber.exists(l => l <= line && line <= m.lineNumberEnd.getOrElse(l))
   }.headOption
 }
 
@@ -335,7 +333,7 @@ def analyzeTaint(
   
   sourceNodes.foreach { src =>
     sinkNodes.foreach { sink =>
-      val flows = cpg.call.id(sink.id).reachableByFlows(cpg.ast.id(src.id)).l
+      val flows = method.call.id(sink.id).reachableByFlows(method.ast.id(src.id)).l
       if (flows.nonEmpty) {
         foundPath = true
         val flow = flows.head
@@ -371,7 +369,7 @@ def findSourceNodes(cpg: Cpg, method: Method, srcType: String, srcName: String):
     case "call" =>
       method.call.nameExact(srcName).toList
     case "identifier" =>
-      method.identifier.nameExact(srcName).toList
+      method.ast.isIdentifier.nameExact(srcName).toList
     case _ => List.empty
   }
 }
