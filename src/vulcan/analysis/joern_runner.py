@@ -132,6 +132,7 @@ def run_joern_script(
     ]
 
     import os
+    import tempfile
     env = {
         **os.environ,
         "JAVA_OPTS": f"-Xmx{memory_mb}m -Xms{memory_mb}m",
@@ -139,7 +140,8 @@ def run_joern_script(
 
     logger.info("Running Joern analysis script", script=str(script_path), cpg=str(cpg_path))
 
-    result = run_command_sync(cmd, cwd=output_path.parent, env=env, timeout=timeout_seconds, check=False)
+    with tempfile.TemporaryDirectory(prefix="vulcan_joern_") as joern_tmp:
+        result = run_command_sync(cmd, cwd=Path(joern_tmp), env=env, timeout=timeout_seconds, check=False)
 
     if result.returncode != 0:
         logger.error("Joern script failed", stderr=result.stderr)

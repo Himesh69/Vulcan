@@ -242,13 +242,12 @@ class Pipeline:
         stage.start()
 
         report = self._generate_report()
+        gate_result = self._evaluate_gate(report)
+        report.gate = gate_result
         self._save_reports(report)
 
         stage.finish()
         self._record_stage(stage)
-
-        # Evaluate gate
-        gate_result = self._evaluate_gate(report)
 
         return {
             "report": report.model_dump(exclude_none=True),
@@ -377,11 +376,13 @@ class Pipeline:
             SourceSummary(
                 name=SourceTool.TRIVY,
                 status="success" if self.config.enable_trivy else "skipped",
+                records_read=by_source.get(SourceTool.TRIVY, 0),
                 findings_emitted=by_source.get(SourceTool.TRIVY, 0),
             ),
             SourceSummary(
                 name=SourceTool.SONARCLOUD,
                 status="success" if self.config.enable_sonarcloud else "skipped",
+                records_read=by_source.get(SourceTool.SONARCLOUD, 0),
                 findings_emitted=by_source.get(SourceTool.SONARCLOUD, 0),
             ),
         ]

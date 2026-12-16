@@ -304,6 +304,7 @@ class Report(BaseModel):
     findings: list[Finding]
     warnings: list[str] = Field(default_factory=list)
     correlations: list[dict[str, Any]] = Field(default_factory=list)
+    gate: GateResult | None = None
 
     def to_json(self) -> str:
         return self.model_dump_json(indent=2, exclude_none=True)

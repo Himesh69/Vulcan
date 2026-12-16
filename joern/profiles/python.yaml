@@ -197,6 +197,10 @@ sinks:
 # Maps PyPI package name -> Python import name
 import_map:
   # Common mismatches
+  "Django": "django"
+  "django": "django"
+  "python-django": "django"
+  "djangorestframework": "rest_framework"
   "PyYAML": "yaml"
   "Pillow": "PIL"
   "beautifulsoup4": "bs4"
@@ -205,6 +209,10 @@ import_map:
   "python-magic": "magic"
   "python-dotenv": "dotenv"
   "PyJWT": "jwt"
+  "psycopg2-binary": "psycopg2"
+  "scikit-learn": "sklearn"
+  "opencv-python": "cv2"
+  "pycryptodome": "Crypto"
   "cryptography": "cryptography"
   "paramiko": "paramiko"
   "requests": "requests"

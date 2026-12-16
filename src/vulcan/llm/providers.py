@@ -160,15 +160,24 @@ class OpenAIProvider(BaseLLMProvider):
                 content = response.choices[0].message.content if response.choices else "[]"
                 data_list = self._parse_llm_response(content)
 
+                if isinstance(data_list, dict):
+                    extracted = None
+                    for key in ("assessments", "findings", "results", "items", "data"):
+                        if isinstance(data_list.get(key), list):
+                            extracted = data_list[key]
+                            break
+                    if extracted is None:
+                        for v in data_list.values():
+                            if isinstance(v, list):
+                                extracted = v
+                                break
+                    data_list = extracted if extracted is not None else [data_list]
+
                 if not isinstance(data_list, list):
-                    # Try to parse as single object and wrap
-                    if isinstance(data_list, dict):
-                        data_list = [data_list]
-                    else:
-                        raise ValueError("Expected JSON array response for batch")
+                    raise ValueError("Expected JSON array response for batch")
 
                 results = []
-                for i, data in enumerate(data_list):
+                for i, data in enumerate(data_list[:len(findings)]):
                     assessment = LLMAssessment(
                         exploitability=data["exploitability"],
                         impact=data["impact"],
@@ -179,6 +188,17 @@ class OpenAIProvider(BaseLLMProvider):
                         suggested_fix=data["suggested_fix"],
                     )
                     results.append(self._validate_assessment(assessment))
+
+                # Fall back to single-item calls for any items omitted by the model
+                for missing_idx in range(len(results), len(findings)):
+                    results.append(
+                        await self.assess_finding(
+                            findings[missing_idx],
+                            code_slices[missing_idx],
+                            deterministic_evidence[missing_idx],
+                            prompt_version,
+                        )
+                    )
 
                 return results
 

@@ -1,11 +1,13 @@
 """
 HTML Report Writer
 
-Self-contained HTML report with inline CSS/JS for filtering and sorting.
+Self-contained HTML report with inline CSS/JS for filtering, sorting, and inspecting findings.
 """
 
 from __future__ import annotations
 
+import html as html_lib
+import json
 from pathlib import Path
 
 from vulcan.models import FindingBucket, PriorityTier, Report
@@ -13,7 +15,6 @@ from vulcan.util.logging import get_logger
 
 logger = get_logger(__name__)
 
-# Self-contained HTML template with inline CSS and vanilla JS
 HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -21,430 +22,557 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VULCAN Security Analysis Report</title>
     <style>
+        :root {
+            --bg: #0b1020;
+            --surface: #11182c;
+            --surface-2: #172038;
+            --border: #25314d;
+            --text: #e6edf7;
+            --muted: #93a4c3;
+            --accent: #38bdf8;
+            --p1: #ef4444;
+            --p2: #f97316;
+            --p3: #eab308;
+            --p4: #22c55e;
+            --safe: #10b981;
+            --ambiguous: #a855f7;
+            --danger: #f43f5e;
+        }
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #1a1a2e; background: #f8f9fa; padding: 20px; }
-        .container { max-width: 1200px; margin: 0 auto; background: white; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); padding: 30px; }
-        h1 { color: #1a1a2e; border-bottom: 2px solid #3b82f6; padding-bottom: 10px; margin-bottom: 20px; }
-        h2 { color: #2563eb; margin-top: 30px; margin-bottom: 15px; }
-        h3 { color: #374151; margin-top: 20px; margin-bottom: 10px; }
-        .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px; padding: 20px; background: #f1f5f9; border-radius: 8px; }
-        .meta-item { }
-        .meta-label { font-weight: 600; color: #64748b; font-size: 0.875rem; }
-        .meta-value { color: #1e293b; font-family: monospace; }
-        .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-bottom: 30px; }
-        .stat-card { background: #fef3c7; border-radius: 8px; padding: 20px; text-align: center; border-left: 4px solid #f59e0b; }
-        .stat-value { font-size: 2rem; font-weight: 700; color: #92400e; }
-        .stat-label { font-size: 0.875rem; color: #b45309; text-transform: uppercase; }
-        .stat-card.p1 { border-left-color: #ef4444; background: #fef2f2; }
-        .stat-card.p1 .stat-value { color: #991b1b; }
-        .stat-card.p1 .stat-label { color: #b91c1c; }
-        .stat-card.p2 { border-left-color: #f97316; background: #fff7ed; }
-        .stat-card.p2 .stat-value { color: #9a3412; }
-        .stat-card.p2 .stat-label { color: #c2410c; }
-        .stat-card.p3 { border-left-color: #eab308; background: #fefce8; }
-        .stat-card.p3 .stat-value { color: #854d0e; }
-        .stat-card.p3 .stat-label { color: #a16207; }
-        .stat-card.p4 { border-left-color: #22c55e; background: #f0fdf4; }
-        .stat-card.p4 .stat-value { color: #166534; }
-        .stat-card.p4 .stat-label { color: #15803d; }
-        .stat-card.safe { border-left-color: #3b82f6; background: #eff6ff; }
-        .stat-card.safe .stat-value { color: #1e40af; }
-        .stat-card.safe .stat-label { color: #1d4ed8; }
-        .stat-card.ambiguous { border-left-color: #a855f7; background: #faf5ff; }
-        .stat-card.ambiguous .stat-value { color: #6b21a8; }
-        .stat-card.ambiguous .stat-label { color: #7c3aed; }
-        table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 0.875rem; }
-        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #e2e8f0; }
-        th { background: #f8fafc; font-weight: 600; color: #334155; position: sticky; top: 0; }
-        tr:hover { background: #f8fafc; }
-        .tier-p1 { background: #fef2f2; }
-        .tier-p2 { background: #fff7ed; }
-        .tier-p3 { background: #fefce8; }
-        .tier-p4 { background: #f0fdf4; }
-        .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600; }
-        .badge-p1 { background: #fef2f2; color: #991b1b; }
-        .badge-p2 { background: #fff7ed; color: #9a3412; }
-        .badge-p3 { background: #fefce8; color: #854d0e; }
-        .badge-p4 { background: #f0fdf4; color: #166534; }
-        .badge-danger { background: #fef2f2; color: #991b1b; }
-        .badge-safe { background: #f0fdf4; color: #166534; }
-        .badge-ambiguous { background: #faf5ff; color: #6b21a8; }
-        .badge-not-analyzed { background: #f1f5f9; color: #475569; }
-        .badge-secret { background: #fef2f2; color: #991b1b; }
-        .badge-dependency { background: #fff7ed; color: #9a3412; }
-        .badge-code { background: #fefce8; color: #854d0e; }
-        .badge-other { background: #f1f5f9; color: #475569; }
-        .filters { display: flex; gap: 15px; margin: 20px 0; flex-wrap: wrap; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+            line-height: 1.55;
+            color: var(--text);
+            background: radial-gradient(circle at top right, #172554 0%, var(--bg) 45%);
+            min-height: 100vh;
+            padding: 24px;
+        }
+        .container { max-width: 1360px; margin: 0 auto; }
+        .header {
+            background: linear-gradient(135deg, #16223f 0%, #0f172a 100%);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 24px 28px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        .brand h1 { font-size: 1.65rem; font-weight: 700; letter-spacing: -0.02em; color: #fff; }
+        .brand p { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+        .gate-pill {
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+        .gate-pass { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+        .gate-fail { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+        .meta {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .meta-item {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 14px;
+        }
+        .meta-label { font-size: 0.72rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+        .meta-value { color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; margin-top: 4px; word-break: break-all; }
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .stat-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-top: 3px solid var(--accent);
+            border-radius: 10px;
+            padding: 14px 16px;
+        }
+        .stat-value { font-size: 1.65rem; font-weight: 700; color: #fff; line-height: 1.2; }
+        .stat-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px; }
+        .stat-card.p1 { border-top-color: var(--p1); }
+        .stat-card.p1 .stat-value { color: #fca5a5; }
+        .stat-card.p2 { border-top-color: var(--p2); }
+        .stat-card.p2 .stat-value { color: #fdba74; }
+        .stat-card.p3 { border-top-color: var(--p3); }
+        .stat-card.p3 .stat-value { color: #fde047; }
+        .stat-card.p4 { border-top-color: var(--p4); }
+        .stat-card.p4 .stat-value { color: #86efac; }
+        .stat-card.safe { border-top-color: var(--safe); }
+        .stat-card.safe .stat-value { color: #6ee7b7; }
+        .stat-card.ambiguous { border-top-color: var(--ambiguous); }
+        .stat-card.ambiguous .stat-value { color: #d8b4fe; }
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 18px 20px;
+            margin-bottom: 20px;
+        }
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+        .panel-header h2 { font-size: 1.1rem; font-weight: 600; color: #fff; }
+        .count-pill { font-size: 0.8rem; color: var(--muted); }
+        .filters {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 12px;
+            align-items: end;
+        }
         .filter-group { display: flex; flex-direction: column; gap: 5px; }
-        .filter-group label { font-size: 0.75rem; font-weight: 600; color: #64748b; text-transform: uppercase; }
-        select, input { padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 0.875rem; }
+        .filter-group label { font-size: 0.72rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+        select, input {
+            background: var(--surface-2);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 10px;
+            font-size: 0.85rem;
+            outline: none;
+        }
+        select:focus, input:focus { border-color: var(--accent); }
+        .btn {
+            background: var(--surface-2);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 12px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .btn:hover { border-color: var(--accent); color: #fff; }
         .findings-table { overflow-x: auto; }
-        .expander { cursor: pointer; user-select: none; }
-        .details { display: none; padding: 15px; background: #f8fafc; border-top: 1px solid #e2e8f0; }
-        .details.open { display: block; }
-        .detail-row { display: flex; gap: 15px; margin: 8px 0; }
-        .detail-label { font-weight: 600; color: #475569; min-width: 150px; }
-        .detail-value { color: #1e293b; font-family: monospace; word-break: break-all; }
-        .code-slice { background: #1e293b; color: #e2e8f0; padding: 15px; border-radius: 6px; font-family: monospace; font-size: 0.75rem; overflow-x: auto; white-space: pre-wrap; }
-        .evidence { background: #fef3c7; padding: 10px; border-radius: 6px; margin: 10px 0; }
-        .evidence-title { font-weight: 600; color: #92400e; margin-bottom: 5px; }
-        .warnings { background: #fef2f2; border: 1px solid #fecaca; padding: 15px; border-radius: 8px; margin: 20px 0; }
-        .warnings-title { font-weight: 600; color: #991b1b; margin-bottom: 10px; }
-        .warning-item { color: #991b1b; margin: 5px 0; }
-        .footer { text-align: center; margin-top: 40px; padding-top: 20px; border-top: 1px solid #e2e8f0; color: #64748b; font-size: 0.875rem; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+        th, td { padding: 11px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        th {
+            background: var(--surface-2);
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            position: sticky;
+            top: 0;
+        }
+        tbody tr.finding-row:hover { background: rgba(56, 189, 248, 0.06); }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .badge-p1 { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+        .badge-p2 { background: rgba(249, 115, 22, 0.18); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.4); }
+        .badge-p3 { background: rgba(234, 179, 8, 0.18); color: #fde047; border: 1px solid rgba(234, 179, 8, 0.4); }
+        .badge-p4 { background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.4); }
+        .badge-danger { background: rgba(244, 63, 94, 0.18); color: #fda4af; }
+        .badge-safe { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
+        .badge-ambiguous { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; }
+        .badge-not-analyzed { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+        .badge-secret { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+        .badge-dependency { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+        .badge-code { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+        .badge-other { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+        .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; color: var(--muted); }
+        .expander {
+            background: var(--surface-2);
+            color: var(--accent);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 4px 10px;
+            font-size: 0.78rem;
+            cursor: pointer;
+        }
+        .expander:hover { border-color: var(--accent); }
+        tr.details { display: none; background: #0d1426; }
+        tr.details.open { display: table-row; }
+        .details-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 14px;
+            padding: 12px 6px;
+        }
+        .detail-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 14px;
+        }
+        .detail-card h4 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); margin-bottom: 8px; }
+        .detail-row { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: 0.8rem; border-bottom: 1px dashed rgba(148, 163, 184, 0.12); }
+        .detail-row:last-child { border-bottom: none; }
+        .detail-label { color: var(--muted); flex-shrink: 0; }
+        .detail-value { color: var(--text); text-align: right; word-break: break-word; }
+        .prose { font-size: 0.82rem; color: var(--text); margin-top: 6px; white-space: pre-wrap; }
+        .code-slice {
+            background: #070b14;
+            color: #cbd5e1;
+            border: 1px solid var(--border);
+            padding: 10px;
+            border-radius: 6px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.74rem;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            margin-top: 8px;
+        }
+        .warnings {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.35);
+            padding: 14px 16px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        .warnings-title { font-weight: 700; color: #fca5a5; margin-bottom: 6px; font-size: 0.9rem; }
+        .warning-item { color: #fecaca; font-size: 0.83rem; margin: 3px 0; }
+        .footer { text-align: center; margin-top: 28px; color: var(--muted); font-size: 0.8rem; }
         @media (max-width: 768px) {
-            .container { padding: 15px; }
-            .meta { grid-template-columns: 1fr; }
-            .summary-grid { grid-template-columns: 1fr; }
-            table { font-size: 0.75rem; }
-            th, td { padding: 8px 10px; }
+            body { padding: 12px; }
+            th, td { padding: 8px; }
         }
     </style>
 </head>
 <body>
     <div class="container">
-        <h1>VULCAN Security Analysis Report</h1>
-        
+        <div class="header">
+            <div class="brand">
+                <h1>VULCAN Security Analysis Report</h1>
+                <p>Unified Trivy SCA + SonarCloud SAST + Joern CPG + LLM Triage</p>
+            </div>
+            <div class="gate-pill {{GATE_CLASS}}">{{GATE_LABEL}}</div>
+        </div>
+
+        {{WARNINGS}}
+
         <div class="meta">
-            <div class="meta-item">
-                <div class="meta-label">VULCAN Version</div>
-                <div class="meta-value">{{VULCAN_VERSION}}</div>
-            </div>
-            <div class="meta-item">
-                <div class="meta-label">Timestamp</div>
-                <div class="meta-value">{{TIMESTAMP}}</div>
-            </div>
-            <div class="meta-item">
-                <div class="meta-label">Repository</div>
-                <div class="meta-value">{{REPO_PATH}}</div>
-            </div>
-            <div class="meta-item">
-                <div class="meta-label">Commit</div>
-                <div class="meta-value">{{COMMIT}}</div>
-            </div>
-            <div class="meta-item">
-                <div class="meta-label">Branch</div>
-                <div class="meta-value">{{BRANCH}}</div>
-            </div>
+            <div class="meta-item"><div class="meta-label">Version</div><div class="meta-value">{{VULCAN_VERSION}}</div></div>
+            <div class="meta-item"><div class="meta-label">Timestamp</div><div class="meta-value">{{TIMESTAMP}}</div></div>
+            <div class="meta-item"><div class="meta-label">Repository</div><div class="meta-value">{{REPO_PATH}}</div></div>
+            <div class="meta-item"><div class="meta-label">Commit</div><div class="meta-value">{{COMMIT}}</div></div>
+            <div class="meta-item"><div class="meta-label">Branch</div><div class="meta-value">{{BRANCH}}</div></div>
         </div>
 
-        <h2>Summary</h2>
         <div class="summary-grid">
-            <div class="stat-card">
-                <div class="stat-value">{{TOTAL_FINDINGS}}</div>
-                <div class="stat-label">Total Findings</div>
+            <div class="stat-card"><div class="stat-value">{{TOTAL_FINDINGS}}</div><div class="stat-label">Total Findings</div></div>
+            <div class="stat-card p1"><div class="stat-value">{{P1_COUNT}}</div><div class="stat-label">P1 Critical</div></div>
+            <div class="stat-card p2"><div class="stat-value">{{P2_COUNT}}</div><div class="stat-label">P2 High</div></div>
+            <div class="stat-card p3"><div class="stat-value">{{P3_COUNT}}</div><div class="stat-label">P3 Medium</div></div>
+            <div class="stat-card p4"><div class="stat-value">{{P4_COUNT}}</div><div class="stat-label">P4 Low</div></div>
+            <div class="stat-card safe"><div class="stat-value">{{SAFE_COUNT}}</div><div class="stat-label">Conclusive Safe</div></div>
+            <div class="stat-card ambiguous"><div class="stat-value">{{AMBIGUOUS_COUNT}}</div><div class="stat-label">Ambiguous</div></div>
+            <div class="stat-card"><div class="stat-value">{{NOISE_REDUCTION}}%</div><div class="stat-label">Noise Reduction</div></div>
+            <div class="stat-card"><div class="stat-value">{{LLM_CALLS}}</div><div class="stat-label">LLM Assessed</div></div>
+            <div class="stat-card"><div class="stat-value">{{LLM_RATIO}}%</div><div class="stat-label">LLM Call Ratio</div></div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">
+                <h2>Filters</h2>
+                <button class="btn" type="button" onclick="resetFilters()">Reset Filters</button>
             </div>
-            <div class="stat-card p1">
-                <div class="stat-value">{{P1_COUNT}}</div>
-                <div class="stat-label">P1 Findings</div>
-            </div>
-            <div class="stat-card p2">
-                <div class="stat-value">{{P2_COUNT}}</div>
-                <div class="stat-label">P2 Findings</div>
-            </div>
-            <div class="stat-card p3">
-                <div class="stat-value">{{P3_COUNT}}</div>
-                <div class="stat-label">P3 Findings</div>
-            </div>
-            <div class="stat-card p4">
-                <div class="stat-value">{{P4_COUNT}}</div>
-                <div class="stat-label">P4 Findings</div>
-            </div>
-            <div class="stat-card safe">
-                <div class="stat-value">{{SAFE_COUNT}}</div>
-                <div class="stat-label">Conclusive Safe</div>
-            </div>
-            <div class="stat-card ambiguous">
-                <div class="stat-value">{{AMBIGUOUS_COUNT}}</div>
-                <div class="stat-label">Ambiguous</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value">{{NOISE_REDUCTION}}%</div>
-                <div class="stat-label">Noise Reduction</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value">{{LLM_CALLS}}</div>
-                <div class="stat-label">LLM Calls</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value">{{LLM_RATIO}}%</div>
-                <div class="stat-label">LLM Call Ratio</div>
+            <div class="filters">
+                <div class="filter-group">
+                    <label>Tier</label>
+                    <select id="tierFilter" onchange="applyFilters()">
+                        <option value="">All Tiers</option>
+                        <option value="P1">P1</option>
+                        <option value="P2">P2</option>
+                        <option value="P3">P3</option>
+                        <option value="P4">P4</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Source</label>
+                    <select id="sourceFilter" onchange="applyFilters()">
+                        <option value="">All Sources</option>
+                        <option value="trivy">Trivy</option>
+                        <option value="sonarcloud">SonarCloud</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Bucket</label>
+                    <select id="bucketFilter" onchange="applyFilters()">
+                        <option value="">All Buckets</option>
+                        <option value="conclusive_danger">Conclusive Danger</option>
+                        <option value="ambiguous">Ambiguous</option>
+                        <option value="conclusive_safe">Conclusive Safe</option>
+                        <option value="not_analyzed">Not Analyzed</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Category</label>
+                    <select id="categoryFilter" onchange="applyFilters()">
+                        <option value="">All Categories</option>
+                        <option value="code">Code</option>
+                        <option value="dependency">Dependency</option>
+                        <option value="secret">Secret</option>
+                        <option value="other">Other</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Search</label>
+                    <input type="text" id="searchFilter" placeholder="CVE, rule, file, title..." oninput="applyFilters()">
+                </div>
             </div>
         </div>
 
-        <div class="filters">
-            <div class="filter-group">
-                <label>Filter by Tier</label>
-                <select id="tierFilter" onchange="applyFilters()">
-                    <option value="">All Tiers</option>
-                    <option value="P1">P1</option>
-                    <option value="P2">P2</option>
-                    <option value="P3">P3</option>
-                    <option value="P4">P4</option>
-                </select>
+        <div class="panel">
+            <div class="panel-header">
+                <h2>Findings</h2>
+                <span class="count-pill" id="visibleCount">Showing {{TOTAL_FINDINGS}} of {{TOTAL_FINDINGS}}</span>
             </div>
-            <div class="filter-group">
-                <label>Filter by Bucket</label>
-                <select id="bucketFilter" onchange="applyFilters()">
-                    <option value="">All Buckets</option>
-                    <option value="conclusive_danger">Conclusive Danger</option>
-                    <option value="conclusive_safe">Conclusive Safe</option>
-                    <option value="ambiguous">Ambiguous</option>
-                    <option value="not_analyzed">Not Analyzed</option>
-                </select>
-            </div>
-            <div class="filter-group">
-                <label>Filter by Category</label>
-                <select id="categoryFilter" onchange="applyFilters()">
-                    <option value="">All Categories</option>
-                    <option value="dependency">Dependency</option>
-                    <option value="code">Code</option>
-                    <option value="secret">Secret</option>
-                    <option value="other">Other</option>
-                </select>
-            </div>
-            <div class="filter-group">
-                <label>Search</label>
-                <input type="text" id="searchFilter" placeholder="Search findings..." oninput="applyFilters()">
+            <div class="findings-table">
+                <table id="findingsTable">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Tier</th>
+                            <th>Title</th>
+                            <th>Source</th>
+                            <th>Category</th>
+                            <th>Severity</th>
+                            <th>Score</th>
+                            <th>Bucket</th>
+                            <th>Location</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody id="findingsBody"></tbody>
+                </table>
             </div>
         </div>
 
-        <h2>Findings ({{TOTAL_FINDINGS}} total)</h2>
-        <div class="findings-table">
-            <table id="findingsTable">
-                <thead>
-                    <tr>
-                        <th>#</th>
-                        <th>Tier</th>
-                        <th>Title</th>
-                        <th>Source</th>
-                        <th>Category</th>
-                        <th>Severity</th>
-                        <th>Score</th>
-                        <th>Bucket</th>
-                        <th>File</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody id="findingsBody">
-                    {{FINDINGS_ROWS}}
-                </tbody>
-            </table>
-        </div>
-
-        <div id="conclusiveSafeSection" style="display: {{SAFE_DISPLAY}};">
-            <h2>Filtered as Conclusive Safe ({{SAFE_COUNT}} findings)</h2>
-            <p>The following findings were determined to be safe and filtered from the priority list:</p>
-            <ul>
-                {{SAFE_FINDINGS_LIST}}
-            </ul>
-        </div>
-
-        {% if WARNINGS %}
-        <div class="warnings">
-            <div class="warnings-title">⚠ Warnings</div>
-            {% for warning in WARNINGS %}
-            <div class="warning-item">{{warning}}</div>
-            {% endfor %}
-        </div>
-        {% endif %}
-
-        <div class="footer">
-            Report generated by VULCAN v{{VULCAN_VERSION}} at {{TIMESTAMP}}
-        </div>
+        <div class="footer">Generated by VULCAN v{{VULCAN_VERSION}} &bull; {{TIMESTAMP}}</div>
     </div>
 
     <script>
-        // Findings data embedded as JSON
         const findingsData = {{FINDINGS_JSON}};
-        
-        // Initialize table
+
+        function escapeHtml(text) {
+            if (text === null || text === undefined || text === '') return '-';
+            return String(text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function bucketClass(b) {
+            return {
+                conclusive_danger: 'badge-danger',
+                conclusive_safe: 'badge-safe',
+                ambiguous: 'badge-ambiguous',
+                not_analyzed: 'badge-not-analyzed'
+            }[b] || 'badge-not-analyzed';
+        }
+
         function renderTable() {
             const tbody = document.getElementById('findingsBody');
             tbody.innerHTML = '';
-            
-            findingsData.forEach((finding, index) => {
+
+            findingsData.forEach((f, index) => {
+                const tierBadge = f.tier
+                    ? `<span class="badge badge-${f.tier.toLowerCase()}">${escapeHtml(f.tier)}</span>`
+                    : '-';
+                const catBadge = `<span class="badge badge-${escapeHtml(f.category)}">${escapeHtml(f.category)}</span>`;
+                const bBadge = `<span class="badge ${bucketClass(f.bucket)}">${escapeHtml(f.bucket)}</span>`;
+                const loc = f.file
+                    ? `${escapeHtml(f.file)}${f.line_start ? ':' + f.line_start : ''}`
+                    : (f.package ? `${escapeHtml(f.package.name)}@${escapeHtml(f.package.version)}` : '-');
+
                 const row = document.createElement('tr');
-                row.className = finding.tier ? 'tier-' + finding.tier.toLowerCase() : '';
-                
-                const bucketClass = {
-                    'conclusive_danger': 'badge-danger',
-                    'conclusive_safe': 'badge-safe',
-                    'ambiguous': 'badge-ambiguous',
-                    'not_analyzed': 'badge-not-analyzed'
-                }[finding.bucket] || '';
-                
-                const categoryClass = {
-                    'secret': 'badge-secret',
-                    'dependency': 'badge-dependency',
-                    'code': 'badge-code',
-                    'other': 'badge-other'
-                }[finding.category] || '';
-                
-                const tierClass = finding.tier ? 'badge-' + finding.tier.toLowerCase() : '';
-                
+                row.className = 'finding-row';
+                row.dataset.index = String(index);
                 row.innerHTML = `
                     <td>${index + 1}</td>
-                    <td><span class="badge ${tierClass}">${finding.tier || '-'}</span></td>
-                    <td><strong>${escapeHtml(finding.title)}</strong></td>
-                    <td>${escapeHtml(finding.source_tool)}</td>
-                    <td><span class="badge ${categoryClass}">${escapeHtml(finding.category)}</span></td>
-                    <td>${finding.severity}/5 (${escapeHtml(finding.raw_severity)})</td>
-                    <td>${finding.score ? finding.score.toFixed(1) : '-'}</td>
-                    <td><span class="badge ${bucketClass}">${escapeHtml(finding.bucket)}</span></td>
-                    <td>${escapeHtml(finding.file || '-')}${finding.line_start ? ':' + finding.line_start + (finding.line_end && finding.line_end !== finding.line_start ? '-' + finding.line_end : '') : ''}</td>
-                    <td><button class="expander" onclick="toggleDetails(this, ${index})">▼ Details</button></td>
+                    <td>${tierBadge}</td>
+                    <td><strong>${escapeHtml(f.title)}</strong></td>
+                    <td>${escapeHtml(f.source_tool)}</td>
+                    <td>${catBadge}</td>
+                    <td>${f.severity}/5 <span class="mono">(${escapeHtml(f.raw_severity)})</span></td>
+                    <td><strong>${f.score !== null && f.score !== undefined ? Number(f.score).toFixed(1) : '-'}</strong></td>
+                    <td>${bBadge}</td>
+                    <td class="mono">${loc}</td>
+                    <td><button class="expander" type="button" onclick="toggleDetails(this)">Inspect</button></td>
                 `;
-                
-                // Add details row
+
                 const detailsRow = document.createElement('tr');
                 detailsRow.className = 'details';
-                detailsRow.innerHTML = `
-                    <td colspan="10">
-                        <div class="detail-row">
-                            <span class="detail-label">Finding ID:</span>
-                            <span class="detail-value">${escapeHtml(finding.id)}</span>
-                        </div>
-                        <div class="detail-row">
-                            <span class="detail-label">Rule ID:</span>
-                            <span class="detail-value">${escapeHtml(finding.rule_id || '-')}</span>
-                        </div>
-                        <div class="detail-row">
-                            <span class="detail-label">CVEs:</span>
-                            <span class="detail-value">${escapeHtml(finding.cve_ids?.join(', ') || '-')}</span>
-                        </div>
-                        <div class="detail-row">
-                            <span class="detail-label">CWEs:</span>
-                            <span class="detail-value">${escapeHtml(finding.cwe_ids?.join(', ') || '-')}</span>
-                        </div>
-                        <div class="detail-row">
-                            <span class="detail-label">Score:</span>
-                            <span class="detail-value">${finding.score ? finding.score.toFixed(1) + '/100' : '-'}</span>
-                        </div>
-                        <div class="detail-row">
-                            <span class="detail-label">Confidence:</span>
-                            <span class="detail-value">${finding.confidence !== undefined ? finding.confidence + '%' : '-'}</span>
-                        </div>
-                        ${finding.explanation ? `<div class="detail-row"><span class="detail-label">Explanation:</span><span class="detail-value">${escapeHtml(finding.explanation)}</span></div>` : ''}
-                        ${finding.fix_hint ? `<div class="detail-row"><span class="detail-label">Fix Hint:</span><span class="detail-value">${escapeHtml(finding.fix_hint)}</span></div>` : ''}
-                        ${finding.llm ? `
-                            <div class="detail-row">
-                                <span class="detail-label">LLM Verdict:</span>
-                                <span class="detail-value">${escapeHtml(finding.llm.verdict)} (confidence: ${finding.llm.confidence}%)</span>
-                            </div>
-                            <div class="detail-row">
-                                <span class="detail-label">LLM Rationale:</span>
-                                <span class="detail-value">${escapeHtml(finding.llm.rationale)}</span>
-                            </div>
-                            <div class="detail-row">
-                                <span class="detail-label">LLM Suggested Fix:</span>
-                                <span class="detail-value">${escapeHtml(finding.llm.suggested_fix || '-')}</span>
-                            </div>
-                        ` : ''}
-                        ${finding.reachability ? `
-                            <div class="evidence">
-                                <div class="evidence-title">Reachability: ${escapeHtml(finding.reachability.status)}</div>
-                                ${finding.reachability.call_path?.length ? `<div>Call path: ${escapeHtml(finding.reachability.call_path.join(' → '))}</div>` : ''}
-                                ${finding.reachability.notes ? `<div>${escapeHtml(finding.reachability.notes)}</div>` : ''}
-                            </div>
-                        ` : ''}
-                        ${finding.taint ? `
-                            <div class="evidence">
-                                <div class="evidence-title">Taint: ${escapeHtml(finding.taint.status)}</div>
-                                ${finding.taint.source ? `<div>Source: ${escapeHtml(finding.taint.source)}</div>` : ''}
-                                ${finding.taint.sink ? `<div>Sink: ${escapeHtml(finding.taint.sink)}</div>` : ''}
-                                ${finding.taint.sanitizers_found?.length ? `<div>Sanitizers: ${escapeHtml(finding.taint.sanitizers_found.join(', '))}</div>` : ''}
-                                ${finding.taint.path?.length ? `<div class="code-slice">${escapeHtml(finding.taint.path.map(p => p.file + ':' + p.line + ' ' + p.code).join('\\n'))}</div>` : ''}
-                            </div>
-                        ` : ''}
-                        ${finding.analysis_status?.length ? `<div class="detail-row"><span class="detail-label">Analysis Notes:</span><span class="detail-value">${escapeHtml(finding.analysis_status.join(', '))}</span></div>` : ''}
-                    </div>
-                `;
-                
+                detailsRow.innerHTML = `<td colspan="10">${renderDetails(f)}</td>`;
+
                 tbody.appendChild(row);
                 tbody.appendChild(detailsRow);
             });
         }
-        
-        function escapeHtml(text) {
-            if (!text) return '-';
-            return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#039;');
+
+        function renderDetails(f) {
+            const cves = (f.cve_ids && f.cve_ids.length) ? f.cve_ids.join(', ') : '-';
+            const cwes = (f.cwe_ids && f.cwe_ids.length) ? f.cwe_ids.join(', ') : '-';
+            const epss = (f.epss !== null && f.epss !== undefined) ? (Number(f.epss) * 100).toFixed(2) + '%' : '-';
+            const pkg = f.package ? `${f.package.name}@${f.package.version}${f.package.fixed_version ? ' (fix: ' + f.package.fixed_version + ')' : ''}` : '-';
+            const statuses = (f.analysis_status && f.analysis_status.length) ? f.analysis_status.join(', ') : '-';
+
+            const reachHtml = f.reachability ? `
+                <div class="detail-card">
+                    <h4>Joern Reachability</h4>
+                    <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value">${escapeHtml(f.reachability.status)}</span></div>
+                    <div class="detail-row"><span class="detail-label">Notes</span><span class="detail-value">${escapeHtml(f.reachability.notes)}</span></div>
+                    ${f.reachability.call_path?.length ? `<div class="code-slice">${escapeHtml(f.reachability.call_path.join('\\n'))}</div>` : ''}
+                </div>` : '';
+
+            const taintHtml = f.taint ? `
+                <div class="detail-card">
+                    <h4>Joern Taint Analysis</h4>
+                    <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value">${escapeHtml(f.taint.status)}</span></div>
+                    <div class="detail-row"><span class="detail-label">Source</span><span class="detail-value">${escapeHtml(f.taint.source)}</span></div>
+                    <div class="detail-row"><span class="detail-label">Sink</span><span class="detail-value">${escapeHtml(f.taint.sink)}</span></div>
+                    <div class="detail-row"><span class="detail-label">Sanitizers</span><span class="detail-value">${escapeHtml(f.taint.sanitizers_found?.join(', '))}</span></div>
+                    ${f.taint.path?.length ? `<div class="code-slice">${escapeHtml(f.taint.path.map(p => p.file + ':' + p.line + ' ' + p.code).join('\\n'))}</div>` : ''}
+                </div>` : '';
+
+            const llmHtml = f.llm ? `
+                <div class="detail-card">
+                    <h4>LLM Triage</h4>
+                    <div class="detail-row"><span class="detail-label">Verdict</span><span class="detail-value">${escapeHtml(f.llm.verdict)} (${f.llm.confidence}%)</span></div>
+                    <div class="detail-row"><span class="detail-label">Exploitability / Impact</span><span class="detail-value">${escapeHtml(f.llm.exploitability)} / ${escapeHtml(f.llm.impact)}</span></div>
+                    <div class="prose"><strong>Rationale:</strong> ${escapeHtml(f.llm.rationale)}</div>
+                    ${f.llm.suggested_fix ? `<div class="prose"><strong>Suggested Fix:</strong> ${escapeHtml(f.llm.suggested_fix)}</div>` : ''}
+                </div>` : '';
+
+            return `
+                <div class="details-grid">
+                    <div class="detail-card">
+                        <h4>Metadata</h4>
+                        <div class="detail-row"><span class="detail-label">ID</span><span class="detail-value mono">${escapeHtml(f.id)}</span></div>
+                        <div class="detail-row"><span class="detail-label">Rule</span><span class="detail-value mono">${escapeHtml(f.rule_id)}</span></div>
+                        <div class="detail-row"><span class="detail-label">CVEs</span><span class="detail-value">${escapeHtml(cves)}</span></div>
+                        <div class="detail-row"><span class="detail-label">CWEs</span><span class="detail-value">${escapeHtml(cwes)}</span></div>
+                        <div class="detail-row"><span class="detail-label">Package</span><span class="detail-value">${escapeHtml(pkg)}</span></div>
+                        <div class="detail-row"><span class="detail-label">EPSS</span><span class="detail-value">${epss}</span></div>
+                        <div class="detail-row"><span class="detail-label">Confidence</span><span class="detail-value">${f.confidence !== null && f.confidence !== undefined ? f.confidence + '%' : '-'}</span></div>
+                        <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value mono">${escapeHtml(statuses)}</span></div>
+                    </div>
+                    ${reachHtml}
+                    ${taintHtml}
+                    ${llmHtml}
+                </div>`;
         }
-        
-        function toggleDetails(button, index) {
+
+        function toggleDetails(button) {
             const detailsRow = button.closest('tr').nextElementSibling;
-            const isOpen = detailsRow.classList.contains('open');
-            
-            if (isOpen) {
-                detailsRow.classList.remove('open');
-                button.textContent = '▼ Details';
-            } else {
-                detailsRow.classList.add('open');
-                button.textContent = '▲ Hide';
-            }
+            const isOpen = detailsRow.classList.toggle('open');
+            button.textContent = isOpen ? 'Hide' : 'Inspect';
         }
-        
+
         function applyFilters() {
             const tierFilter = document.getElementById('tierFilter').value;
+            const sourceFilter = document.getElementById('sourceFilter').value;
             const bucketFilter = document.getElementById('bucketFilter').value;
             const categoryFilter = document.getElementById('categoryFilter').value;
             const searchFilter = document.getElementById('searchFilter').value.toLowerCase();
-            
-            const rows = document.querySelectorAll('#findingsBody tr:not(.details)');
-            
-            rows.forEach((row, index) => {
-                const finding = findingsData[index];
+
+            const rows = document.querySelectorAll('#findingsBody tr.finding-row');
+            let visible = 0;
+
+            rows.forEach((row) => {
+                const finding = findingsData[Number(row.dataset.index)];
                 if (!finding) return;
-                
+
                 let show = true;
-                
                 if (tierFilter && finding.tier !== tierFilter) show = false;
+                if (sourceFilter && finding.source_tool !== sourceFilter) show = false;
                 if (bucketFilter && finding.bucket !== bucketFilter) show = false;
                 if (categoryFilter && finding.category !== categoryFilter) show = false;
                 if (searchFilter) {
-                    const searchText = `${finding.title} ${finding.id} ${finding.rule_id || ''} ${finding.file || ''} ${finding.category}`.toLowerCase();
-                    if (!searchText.includes(searchFilter)) show = false;
+                    const haystack = [
+                        finding.title,
+                        finding.id,
+                        finding.rule_id || '',
+                        finding.file || '',
+                        finding.category,
+                        ...(finding.cve_ids || []),
+                        finding.package ? finding.package.name : ''
+                    ].join(' ').toLowerCase();
+                    if (!haystack.includes(searchFilter)) show = false;
                 }
-                
+
                 const detailsRow = row.nextElementSibling;
                 if (show) {
                     row.style.display = '';
-                    if (detailsRow?.classList.contains('open')) {
-                        detailsRow.style.display = '';
-                    }
+                    detailsRow.style.display = '';
+                    visible += 1;
                 } else {
                     row.style.display = 'none';
-                    detailsRow?.classList.remove('open');
+                    detailsRow.classList.remove('open');
                     detailsRow.style.display = 'none';
+                    const btn = row.querySelector('.expander');
+                    if (btn) btn.textContent = 'Inspect';
                 }
             });
+
+            document.getElementById('visibleCount').textContent = `Showing ${visible} of ${findingsData.length}`;
         }
-        
-        // Initialize
-        document.addEventListener('DOMContentLoaded', () => {
-            renderTable();
-        });
+
+        function resetFilters() {
+            document.getElementById('tierFilter').value = '';
+            document.getElementById('sourceFilter').value = '';
+            document.getElementById('bucketFilter').value = '';
+            document.getElementById('categoryFilter').value = '';
+            document.getElementById('searchFilter').value = '';
+            applyFilters();
+        }
+
+        document.addEventListener('DOMContentLoaded', renderTable);
     </script>
 </body>
 </html>"""
 
+
 def write_html_report(report: Report, output_path: Path) -> None:
     """
     Write self-contained HTML report.
-    
+
     Args:
         report: Report object to write
         output_path: Path to write HTML file
     """
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Prepare template variables
     s = report.summary
     meta = report.meta
 
-    # Findings JSON for embedding
+    tier_order = {"P1": 0, "P2": 1, "P3": 2, "P4": 3}
+    sorted_findings = sorted(
+        report.findings,
+        key=lambda f: (
+            tier_order.get(f.tier.value, 4) if f.tier else 4,
+            -f.score if f.score else 0,
+        ),
+    )
+
     findings_json = []
-    for f in report.findings:
+    for f in sorted_findings:
         findings_json.append({
             "id": f.id,
             "title": f.title,
@@ -455,19 +583,26 @@ def write_html_report(report: Report, output_path: Path) -> None:
             "score": f.score,
             "tier": f.tier.value if f.tier else None,
             "bucket": f.bucket.value,
-            "category": f.category.value,
             "file": f.file,
             "line_start": f.line_start,
             "line_end": f.line_end,
             "rule_id": f.rule_id,
             "cve_ids": f.cve_ids,
             "cwe_ids": f.cwe_ids,
+            "epss": f.epss,
+            "package": {
+                "name": f.package.name,
+                "version": f.package.version,
+                "fixed_version": f.package.fixed_version,
+            } if f.package else None,
             "confidence": f.confidence,
             "explanation": f.explanation,
             "fix_hint": f.fix_hint,
             "llm": {
                 "verdict": f.llm.verdict.value,
                 "confidence": f.llm.confidence,
+                "exploitability": f.llm.exploitability.value,
+                "impact": f.llm.impact.value,
                 "rationale": f.llm.rationale,
                 "suggested_fix": f.llm.suggested_fix,
             } if f.llm else None,
@@ -486,97 +621,45 @@ def write_html_report(report: Report, output_path: Path) -> None:
             "analysis_status": f.analysis_status,
         })
 
-    import json
-    findings_json_str = json.dumps(findings_json)
+    findings_json_str = json.dumps(findings_json).replace("</", "<\\/")
 
-    # Build findings rows HTML
-    tier_order = {"P1": 0, "P2": 1, "P3": 2, "P4": 3}
-    sorted_findings = sorted(
-        report.findings,
-        key=lambda f: (
-            tier_order.get(f.tier.value, 4) if f.tier else 4,
-            -f.score if f.score else 0
-        )
-    )
-
-    findings_rows = []
-    for i, f in enumerate(sorted_findings):
-        tier_class = f.tier.value.lower() if f.tier else ""
-        bucket_class = {
-            "conclusive_danger": "badge-danger",
-            "conclusive_safe": "badge-safe",
-            "ambiguous": "badge-ambiguous",
-            "not_analyzed": "badge-not-analyzed"
-        }.get(f.bucket.value, "")
-
-        category_class = {
-            "secret": "badge-secret",
-            "dependency": "badge-dependency",
-            "code": "badge-code",
-            "other": "badge-other"
-        }.get(f.category.value, "")
-
-        tier_badge = f'<span class="badge badge-{f.tier.value.lower()}">{f.tier.value}</span>' if f.tier else "-"
-        bucket_badge = f'<span class="badge {bucket_class}">{f.bucket.value}</span>'
-        category_badge = f'<span class="badge {category_class}">{f.category.value}</span>'
-
-        file_loc = f.file or "-"
-        if f.line_start:
-            file_loc += f":{f.line_start}"
-            if f.line_end and f.line_end != f.line_start:
-                file_loc += f"-{f.line_end}"
-
-        findings_rows.append(f"""
-        <tr class="tier-{tier_class}">
-            <td>{i+1}</td>
-            <td>{tier_badge}</td>
-            <td><strong>{f.title}</strong></td>
-            <td>{f.source_tool.value}</td>
-            <td>{category_badge}</td>
-            <td>{f.severity}/5 ({f.raw_severity})</td>
-            <td>{f"{f.score:.1f}" if f.score else '-'}</td>
-            <td>{bucket_badge}</td>
-            <td>{file_loc}</td>
-            <td><button class="expander" onclick="toggleDetails(this, {i})">▼ Details</button></td>
-        </tr>""")
-
-    findings_rows_html = "\n".join(findings_rows)
-
-    # Conclusive safe section
-    conclusive_safe = [f for f in report.findings if f.bucket.value == "conclusive_safe"]
-    safe_display = "block" if conclusive_safe else "none"
-    safe_list = "\n".join([f"<li>{f.id}: {f.title} (severity {f.severity})</li>" for f in conclusive_safe[:20]])
-    if len(conclusive_safe) > 20:
-        safe_list += f"<li>... and {len(conclusive_safe) - 20} more</li>"
-
-    # Warnings
     warnings_html = ""
     if report.warnings:
-        warnings_html = "<div class=\"warnings\"><div class=\"warnings-title\">⚠ Warnings</div>" + \
-            "".join([f"<div class=\"warning-item\">{w}</div>" for w in report.warnings]) + "</div>"
+        items = "".join(f'<div class="warning-item">{html_lib.escape(w)}</div>' for w in report.warnings)
+        warnings_html = f'<div class="warnings"><div class="warnings-title">Warnings</div>{items}</div>'
 
-    # Fill template
-    html = HTML_TEMPLATE.replace("{{VULCAN_VERSION}}", meta.vulcan_version)
-    html = html.replace("{{TIMESTAMP}}", meta.timestamp.isoformat())
-    html = html.replace("{{REPO_PATH}}", meta.repo_path or "-")
-    html = html.replace("{{COMMIT}}", meta.commit or "-")
-    html = html.replace("{{BRANCH}}", meta.branch or "-")
-    html = html.replace("{{TOTAL_FINDINGS}}", str(s.total_findings))
-    html = html.replace("{{P1_COUNT}}", str(s.by_tier.get(PriorityTier.P1, 0)))
-    html = html.replace("{{P2_COUNT}}", str(s.by_tier.get(PriorityTier.P2, 0)))
-    html = html.replace("{{P3_COUNT}}", str(s.by_tier.get(PriorityTier.P3, 0)))
-    html = html.replace("{{P4_COUNT}}", str(s.by_tier.get(PriorityTier.P4, 0)))
-    html = html.replace("{{SAFE_COUNT}}", str(s.by_bucket.get(FindingBucket.CONCLUSIVE_SAFE, 0)))
-    html = html.replace("{{AMBIGUOUS_COUNT}}", str(s.by_bucket.get(FindingBucket.AMBIGUOUS, 0)))
-    html = html.replace("{{NOISE_REDUCTION}}", f"{s.noise_reduction_pct:.1f}")
-    html = html.replace("{{LLM_CALLS}}", str(s.llm_calls))
-    html = html.replace("{{LLM_RATIO}}", f"{s.llm_call_ratio:.1f}")
-    html = html.replace("{{FINDINGS_ROWS}}", findings_rows_html)
-    html = html.replace("{{FINDINGS_JSON}}", findings_json_str)
-    html = html.replace("{{SAFE_DISPLAY}}", safe_display)
-    html = html.replace("{{SAFE_FINDINGS_LIST}}", safe_list)
-    html = html.replace("{{WARNINGS}}", warnings_html)
+    if report.gate:
+        gate_class = "gate-pass" if report.gate.passed else "gate-fail"
+        gate_label = f"Gate: {'PASSED' if report.gate.passed else 'FAILED'} ({report.gate.fail_on.value})"
+    else:
+        gate_class = "gate-pass"
+        gate_label = "Scan Complete"
+
+    html = HTML_TEMPLATE
+    replacements = {
+        "{{VULCAN_VERSION}}": html_lib.escape(meta.vulcan_version),
+        "{{TIMESTAMP}}": html_lib.escape(meta.timestamp.isoformat()),
+        "{{REPO_PATH}}": html_lib.escape(meta.repo_path or "-"),
+        "{{COMMIT}}": html_lib.escape(meta.commit or "-"),
+        "{{BRANCH}}": html_lib.escape(meta.branch or "-"),
+        "{{GATE_CLASS}}": gate_class,
+        "{{GATE_LABEL}}": html_lib.escape(gate_label),
+        "{{TOTAL_FINDINGS}}": str(s.total_findings),
+        "{{P1_COUNT}}": str(s.by_tier.get(PriorityTier.P1, 0)),
+        "{{P2_COUNT}}": str(s.by_tier.get(PriorityTier.P2, 0)),
+        "{{P3_COUNT}}": str(s.by_tier.get(PriorityTier.P3, 0)),
+        "{{P4_COUNT}}": str(s.by_tier.get(PriorityTier.P4, 0)),
+        "{{SAFE_COUNT}}": str(s.by_bucket.get(FindingBucket.CONCLUSIVE_SAFE, 0)),
+        "{{AMBIGUOUS_COUNT}}": str(s.by_bucket.get(FindingBucket.AMBIGUOUS, 0)),
+        "{{NOISE_REDUCTION}}": f"{s.noise_reduction_pct:.1f}",
+        "{{LLM_CALLS}}": str(s.llm_calls),
+        "{{LLM_RATIO}}": f"{s.llm_call_ratio:.1f}",
+        "{{FINDINGS_JSON}}": findings_json_str,
+        "{{WARNINGS}}": warnings_html,
+    }
+    for k, v in replacements.items():
+        html = html.replace(k, v)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(html)
+    output_path.write_text(html, encoding="utf-8")
     logger.info(f"HTML report written: {output_path}")

@@ -123,18 +123,35 @@ def analyzeDependencyReachability(
     return (reach, taint, "ambiguous", 40, List("no_package_name"))
   }
   
-  // Map package name to import name using import_map
-  val importName = importMap.getOrElse(packageName, packageName)
-  
-  // Find all call sites that import this package
-  val imported = cpg.call.nameExact("import").exists { call =>
-    call.argument(1).exists(_.code.contains(importName))
+  // Map package name to import name using import_map (case-insensitive + python- prefix fallback)
+  val lowerMap = importMap.map { case (k, v) => k.toLowerCase -> v }
+  val pkgLower = packageName.toLowerCase
+  val importName = lowerMap.getOrElse(
+    pkgLower,
+    pkgLower.stripPrefix("python-").replace("-", "_")
+  )
+  val importLower = importName.toLowerCase
+
+  // Check Joern Import nodes (pysrc2cpg) as well as import calls
+  val importNodeMatch = cpg.imports.exists { imp =>
+    val entity = imp.importedEntity.getOrElse("").toLowerCase
+    val alias = imp.importedAs.getOrElse("").toLowerCase
+    val code = imp.code.toLowerCase
+    entity == importLower ||
+    entity.startsWith(importLower + ".") ||
+    alias == importLower ||
+    code.contains("import " + importLower) ||
+    code.contains("from " + importLower)
+  }
+
+  val imported = importNodeMatch || cpg.call.nameExact("import").exists { call =>
+    call.argument(1).exists(_.code.toLowerCase.contains(importLower))
   }
 
   val fromImport = cpg.call.nameExact("from ... import").exists { call =>
-    call.code.contains(importName)
+    call.code.toLowerCase.contains(importLower)
   }
-  
+
   val directlyImported = imported || fromImport
   
   if (!directlyImported) {
@@ -164,6 +181,11 @@ def analyzeDependencyReachability(
       s"Vulnerable symbols called: ${symbolsCalled.mkString(", ")}")
     val taint = TaintResult("not_applicable", None, None, List.empty, List.empty, "Dependency reachability only")
     return (reach, taint, "conclusive_danger", 90, List("vuln_symbol_called"))
+  } else if (vulnSymbols.isEmpty) {
+    val reach = ReachabilityResult("reachable", List.empty, List.empty, false,
+      s"Package $packageName ($importName) is imported; no vulnerable symbol list available")
+    val taint = TaintResult("not_applicable", None, None, List.empty, List.empty, "Dependency reachability only")
+    return (reach, taint, "ambiguous", 50, List("imported_no_vuln_symbols"))
   } else {
     val reach = ReachabilityResult("not_reachable", List.empty, List.empty, false,
       s"Package $packageName imported but no vulnerable symbols called")
@@ -245,8 +267,14 @@ def isReachableFromEntryPoints(cpg: Cpg, method: Method, entryPoints: Map[String
 
 def getCallPathToMethod(cpg: Cpg, target: Method, entryPoints: Map[String, List[String]]): List[String] = {
   val entryNames = entryPoints.values.flatten.toSet
-  val entryMethods = if (entryNames.isEmpty) Set.empty[String]
-  else cpg.method.filter(m => entryNames.exists(p => m.name.matches(p) || m.name == p)).fullName.toSet
+  val entryFilePattern = "(?i).*(views|urls|routes|endpoints|api|app|main)\\.py$"
+  val entryMethods = cpg.method.filter { m =>
+    !m.name.startsWith("<") && (
+      entryNames.exists(p => m.name.matches(p) || m.name == p) ||
+      m.filename.matches(entryFilePattern) ||
+      m.parameter.exists(_.name == "request")
+    )
+  }.fullName.toSet
 
   if (entryMethods.isEmpty) return List.empty
   if (entryMethods.contains(target.fullName)) {
