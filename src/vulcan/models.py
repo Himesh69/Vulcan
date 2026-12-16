@@ -484,6 +484,7 @@ class VulcanConfig(BaseModel):
     sonar_project_key: str | None = None
     sonar_organization: str | None = None
     sonar_host_url: str = "https://sonarcloud.io"
+    sonar_token: str | None = None
 
     # Language
     language: str = "python"

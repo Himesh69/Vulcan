@@ -149,10 +149,6 @@ def load_config(config_path: str | None = None) -> VulcanConfig:
             _set_nested(config_dict, config_key, value)
 
     # 3. Handle special env vars not in mapping
-    # SONAR_TOKEN is required for SonarCloud but not stored in config
-    if "SONAR_TOKEN" in os.environ:
-        config_dict.setdefault("sonar_token", os.environ["SONAR_TOKEN"])
-
     if "ANTHROPIC_API_KEY" in os.environ:
         config_dict.setdefault("anthropic_api_key", os.environ["ANTHROPIC_API_KEY"])
 
