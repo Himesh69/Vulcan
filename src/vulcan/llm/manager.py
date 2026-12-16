@@ -42,8 +42,12 @@ class LLMManager:
             prompt_version=self.prompt_version,
         )
 
-        # Initialize provider
-        self.provider = self._create_provider(config)
+        # Initialize provider (defer failure when no API key is configured)
+        try:
+            self.provider = self._create_provider(config)
+        except ValueError as e:
+            logger.warning(f"LLM provider not initialized: {e}")
+            self.provider = None
 
     def _create_provider(self, config: LLMConfig):
         """Create LLM provider from config."""
@@ -90,6 +94,9 @@ class LLMManager:
         """
         # Reset gate for new run
         self.gate.reset()
+
+        if self.provider is None:
+            has_api_key = False
 
         # Get candidates for LLM
         candidates = get_llm_candidates(findings, self.gate, has_api_key)
@@ -194,7 +201,6 @@ class LLMManager:
                 if cached:
                     logger.debug(f"LLM cache hit for {finding.id}")
                     self.gate.record_call(cached=True)
-                    self.gate.cache_hits += 1
                     cached_results[finding.id] = cached
                 else:
                     uncached_batch.append(finding)
@@ -230,11 +236,15 @@ class LLMManager:
                     continue
 
             # Apply all results (cached + new)
+            uncached_ids = {f.id for f in uncached_batch}
             for finding in valid_batch:
                 if finding.id in cached_results:
                     finding.llm = cached_results[finding.id]
-                    finding.analysis_status.append("llm_assessed")
-                    self.gate.record_call()
+                    if finding.id in uncached_ids:
+                        finding.analysis_status.append("llm_assessed")
+                        self.gate.record_call()
+                    else:
+                        finding.analysis_status.append("llm_cached")
                 else:
                     finding.analysis_status.append("llm_failed")
 
@@ -272,7 +282,6 @@ class LLMManager:
         if cached:
             logger.debug(f"LLM cache hit for {finding.id}")
             self.gate.record_call(cached=True)
-            self.gate.cache_hits += 1
             return cached
 
         # Call provider
@@ -310,18 +319,29 @@ async def enrich_findings_with_llm(
     config: Any,
     workspace: Any,
     cache: Any | None = None,
+    has_api_key: bool | None = None,
 ) -> list:
     """
     Enrich findings with LLM assessments.
 
     Main entry point for LLM enrichment stage.
     """
-    if not config.llm.enabled if hasattr(config.llm, 'enabled') else True:
+    llm_config = config.llm if hasattr(config, "llm") else config
+
+    if hasattr(llm_config, "enabled") and not llm_config.enabled:
         logger.info("LLM enrichment disabled by config")
         return findings
 
-    manager = LLMManager(config, workspace, cache)
+    if has_api_key is None:
+        from vulcan.models import LLMProvider
+        has_api_key = bool(
+            llm_config.provider == LLMProvider.OLLAMA
+            or getattr(llm_config, "openai_api_key", None)
+            or getattr(llm_config, "openrouter_api_key", None)
+        )
+
+    manager = LLMManager(llm_config, workspace, cache)
     try:
-        return await manager.enrich_findings(findings, has_api_key=True)
+        return await manager.enrich_findings(findings, has_api_key=has_api_key)
     finally:
         await manager.close()

@@ -7,12 +7,14 @@
  */
 
 import io.shiftleft.codepropertygraph.generated.nodes._
-import io.shiftleft.codepropertygraph.generated.{Cpg, CpgPropertyGraph}
+import io.shiftleft.codepropertygraph.generated.Cpg
 import io.shiftleft.semanticcpg.language._
+import io.joern.dataflowengineoss.language._
 
 @main def analyze(cpgFile: String, findingsFile: String, outputFile: String, profileFile: String): Unit = {
   println(s"[VULCAN] Loading CPG from $cpgFile")
-  val cpg = io.shiftleft.codepropertygraph.Cpg.at(cpgFile)
+  importCpg(cpgFile)
+  run.ossdataflow
   
   println(s"[VULCAN] Loading findings from $findingsFile")
   val findingsJson = ujson.read(os.read(os.Path(findingsFile)))
@@ -31,24 +33,32 @@ import io.shiftleft.semanticcpg.language._
   val results = findingsJson.arr.map { finding =>
     val findingId = finding("finding_id").str
     val category = finding("category").str
-    val file = finding("file").strOpt.getOrElse("")
-    val lineStart = finding("line_start").numOpt.map(_.toInt).getOrElse(0)
-    val lineEnd = finding("line_end").numOpt.map(_.toInt).getOrElse(0)
-    val ruleId = finding("rule_id").strOpt.getOrElse("")
-    val cveIds = finding("cve_ids").arr.map(_.str).toList
-    
+    val file = finding.obj.get("file").flatMap(_.strOpt).getOrElse("")
+    val lineStart = finding.obj.get("line_start").flatMap(_.numOpt).map(_.toInt).getOrElse(0)
+    val lineEnd = finding.obj.get("line_end").flatMap(_.numOpt).map(_.toInt).getOrElse(0)
+    val ruleId = finding.obj.get("rule_id").flatMap(_.strOpt).getOrElse("")
+    val cveIds = finding.obj.get("cve_ids").flatMap(_.arrOpt).map(_.map(_.str).toList).getOrElse(List.empty)
+
     println(s"[VULCAN] Analyzing finding $findingId: $file:$lineStart")
-    
+
     // Determine analysis type based on category
-    val (reachability, taint, bucket, confidence, analysisStatus) = 
-      if (category == "dependency") {
-        analyzeDependencyReachability(cpg, finding, importMap, cveIds)
-      } else if (category == "code") {
-        analyzeCodeReachabilityAndTaint(cpg, finding, entryPoints, sources, sinks)
-      } else {
-        (ReachabilityResult("not_applicable", List.empty, List.empty, false, "Category not analyzed"),
-         TaintResult("not_applicable", None, None, List.empty, List.empty, "Category not analyzed"),
-         "not_analyzed", 0, List("category_not_analyzed"))
+    val (reachability, taint, bucket, confidence, analysisStatus) =
+      try {
+        if (category == "dependency") {
+          analyzeDependencyReachability(cpg, finding, importMap, cveIds)
+        } else if (category == "code") {
+          analyzeCodeReachabilityAndTaint(cpg, finding, entryPoints, sources, sinks)
+        } else {
+          (ReachabilityResult("not_applicable", List.empty, List.empty, false, "Category not analyzed"),
+           TaintResult("not_applicable", None, None, List.empty, List.empty, "Category not analyzed"),
+           "not_analyzed", 0, List("category_not_analyzed"))
+        }
+      } catch {
+        case e: Exception =>
+          println(s"[VULCAN] Warning: failed analyzing $findingId: ${e.getMessage}")
+          (ReachabilityResult("unknown", List.empty, List.empty, false, s"Analysis error: ${e.getMessage}"),
+           TaintResult("ambiguous", None, None, List.empty, List.empty, s"Analysis error: ${e.getMessage}"),
+           "ambiguous", 40, List("joern_finding_error"))
       }
     
     ujson.Obj(
@@ -104,8 +114,8 @@ def analyzeDependencyReachability(
   cveIds: List[String]
 ): (ReachabilityResult, TaintResult, String, Int, List[String]) = {
   
-  val packageName = finding("package")("name").strOpt.getOrElse("")
-  val vulnSymbols = finding("vuln_symbols").arrOpt.map(_.map(_.str).toList).getOrElse(List.empty)
+  val packageName = finding.obj.get("package").flatMap(_.objOpt).flatMap(_.get("name")).flatMap(_.strOpt).getOrElse("")
+  val vulnSymbols = finding.obj.get("vuln_symbols").flatMap(_.arrOpt).map(_.map(_.str).toList).getOrElse(List.empty)
   
   if (packageName.isEmpty) {
     val reach = ReachabilityResult("unknown", List.empty, List.empty, false, "No package name")
@@ -117,13 +127,13 @@ def analyzeDependencyReachability(
   val importName = importMap.getOrElse(packageName, packageName)
   
   // Find all call sites that import this package
-  val imported = cpg.call.nameExact("import").filter { call =>
+  val imported = cpg.call.nameExact("import").exists { call =>
     call.argument(1).exists(_.code.contains(importName))
-  }.size > 0
-  
-  val fromImport = cpg.call.nameExact("from ... import").filter { call =>
+  }
+
+  val fromImport = cpg.call.nameExact("from ... import").exists { call =>
     call.code.contains(importName)
-  }.size > 0
+  }
   
   val directlyImported = imported || fromImport
   
@@ -174,9 +184,9 @@ def analyzeCodeReachabilityAndTaint(
   sinks: Map[String, List[String]]
 ): (ReachabilityResult, TaintResult, String, Int, List[String]) = {
   
-  val file = finding("file").str
-  val lineStart = finding("line_start").num.toInt
-  val ruleId = finding("rule_id").str
+  val file = finding.obj.get("file").flatMap(_.strOpt).getOrElse("")
+  val lineStart = finding.obj.get("line_start").flatMap(_.numOpt).map(_.toInt).getOrElse(0)
+  val ruleId = finding.obj.get("rule_id").flatMap(_.strOpt).getOrElse("")
   
   // Find the method containing the finding
   val method = findMethodAtLocation(cpg, file, lineStart)
@@ -232,39 +242,51 @@ def findMethodAtLocation(cpg: Cpg, file: String, line: Int): Option[Method] = {
 }
 
 def isReachableFromEntryPoints(cpg: Cpg, method: Method, entryPoints: Map[String, List[String]]): Boolean = {
-  // Get all entry point methods
-  val entryMethods = entryPoints.flatMap { case (decorator, methods) =>
-    cpg.method.nameExact(methods: _*)
-  }.toSet
-  
-  if (entryMethods.isEmpty) return false
-  
-  // Check if there's a call path from any entry point to our method
-  val reachable = cpg.reachable(method, entryMethods.toList)
-  reachable.nonEmpty
+  getCallPathToMethod(cpg, method, entryPoints).nonEmpty
 }
 
 def getCallPathToMethod(cpg: Cpg, target: Method, entryPoints: Map[String, List[String]]): List[String] = {
-  val entryMethods = entryPoints.flatMap { case (decorator, methods) =>
-    cpg.method.nameExact(methods: _*)
-  }.toList
-  
+  val entryNames = entryPoints.values.flatten.toSet
+  val entryMethods = if (entryNames.isEmpty) Set.empty[String]
+  else cpg.method.filter(m => entryNames.exists(p => m.name.matches(p) || m.name == p)).fullName.toSet
+
   if (entryMethods.isEmpty) return List.empty
-  
-  // Use Joern's reachable to get path
-  val paths = cpg.pathsTo(target, entryMethods)
-  paths.flatMap { path =>
-    path.elements.map {
-      case m: Method => s"${m.filename.getOrElse("?")}:${m.lineNumber.getOrElse(0)} ${m.fullName}"
-      case c: Call => s"${c.filename.getOrElse("?")}:${c.lineNumber.getOrElse(0)} ${c.name}"
-      case _ => "?"
+  if (entryMethods.contains(target.fullName)) {
+    return List(s"${target.filename}:${target.lineNumber.getOrElse(0)} ${target.fullName}")
+  }
+
+  // BFS backwards along callers up to depth 10
+  val queue = scala.collection.mutable.Queue[(Method, List[String])](
+    (target, List(s"${target.filename}:${target.lineNumber.getOrElse(0)} ${target.fullName}"))
+  )
+  val visited = scala.collection.mutable.Set[String](target.fullName)
+  var depth = 0
+
+  while (queue.nonEmpty && depth < 10) {
+    val levelSize = queue.size
+    for (_ <- 0 until levelSize) {
+      val (curr, path) = queue.dequeue()
+      val callers = curr.caller.l
+      for (caller <- callers) {
+        val step = s"${caller.filename}:${caller.lineNumber.getOrElse(0)} ${caller.fullName}"
+        val nextPath = step :: path
+        if (entryMethods.contains(caller.fullName)) {
+          return nextPath
+        }
+        if (!visited.contains(caller.fullName)) {
+          visited.add(caller.fullName)
+          queue.enqueue((caller, nextPath))
+        }
+      }
     }
-  }.headOption.map(_.toList).getOrElse(List.empty)
+    depth += 1
+  }
+  List.empty
 }
 
 def getCallPath(cpg: Cpg, call: Call): String = {
-  val method = call.method
-  method.map(m => s"${m.filename.getOrElse("?")}:${m.lineNumber.getOrElse(0)} ${m.fullName}").getOrElse("unknown")
+  val m = call.method
+  s"${m.filename}:${m.lineNumber.getOrElse(0)} ${m.fullName}"
 }
 
 // =============================================================================
@@ -281,7 +303,7 @@ def analyzeTaint(
 ): (String, Option[String], Option[String], List[TaintPathStep], List[String]) = {
   
   // Find sinks matching the rule's CWE
-  val cwe = finding("cwe_ids").arrOpt.map(_.map(_.str).toList).getOrElse(List.empty)
+  val cwe = finding.obj.get("cwe_ids").flatMap(_.arrOpt).map(_.map(_.str).toList).getOrElse(List.empty)
   val matchingSinks = sinks.flatMap { case (cweKey, sinkList) =>
     if (cwe.contains(cweKey)) sinkList else List.empty
   }.toList
@@ -292,8 +314,8 @@ def analyzeTaint(
   
   // Find source nodes in the method
   val sourceNodes = sources.flatMap { src =>
-    val srcType = src("type").str
-    val srcName = src("name").str
+    val srcType = src.obj.get("type").flatMap(_.strOpt).getOrElse("")
+    val srcName = src.obj.get("name").flatMap(_.strOpt).getOrElse("")
     findSourceNodes(cpg, method, srcType, srcName)
   }.toSet
   
@@ -313,17 +335,17 @@ def analyzeTaint(
   
   sourceNodes.foreach { src =>
     sinkNodes.foreach { sink =>
-      val paths = cpg.reachable(sink, src)
-      if (paths.nonEmpty) {
+      val flows = cpg.call.id(sink.id).reachableByFlows(cpg.ast.id(src.id)).l
+      if (flows.nonEmpty) {
         foundPath = true
-        val path = paths.head
-        pathSteps = path.elements.collect {
-          case n: AstNode if n.filename.isDefined && n.lineNumber.isDefined =>
-            TaintPathStep(n.filename.get, n.lineNumber.get, n.code.getOrElse(""))
+        val flow = flows.head
+        pathSteps = flow.elements.collect {
+          case n: AstNode if n.lineNumber.isDefined =>
+            TaintPathStep(n.file.name.headOption.getOrElse("?"), n.lineNumber.get, n.code)
         }.toList
         
         // Check for sanitizers on path
-        path.elements.foreach {
+        flow.elements.foreach {
           case call: Call if isSanitizer(call) =>
             sanitizersFound = sanitizersFound :+ call.name
           case _ =>
@@ -336,8 +358,8 @@ def analyzeTaint(
   else if (foundPath && sanitizersFound.nonEmpty) "safe"
   else "ambiguous"
   
-  val sourceDesc = if (sourceNodes.nonEmpty) Some(sourceNodes.head.code.getOrElse("")) else None
-  val sinkDesc = if (sinkNodes.nonEmpty) Some(sinkNodes.head.code.getOrElse("")) else None
+  val sourceDesc = sourceNodes.headOption.map(_.code)
+  val sinkDesc = sinkNodes.headOption.map(_.code)
   
   (status, sourceDesc, sinkDesc, pathSteps, sanitizersFound)
 }

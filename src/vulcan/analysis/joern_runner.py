@@ -7,9 +7,12 @@ Handles building Code Property Graphs and running the analyze.sc script.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 from vulcan.models import Finding, FindingBucket
 from vulcan.util.logging import get_logger
@@ -143,18 +146,92 @@ def run_joern_script(
     return result
 
 
-def parse_joern_results(results_path: Path) -> dict[str, Any]:
+def _resolve_joern_dir() -> Path:
+    """Resolve the directory containing Joern scripts and profiles."""
+    candidates: list[Path] = []
+    vulcan_home = os.environ.get("VULCAN_HOME")
+    if vulcan_home:
+        candidates.append(Path(vulcan_home) / "joern")
+    # Repo root relative to src/vulcan/analysis/joern_runner.py
+    candidates.append(Path(__file__).resolve().parent.parent.parent.parent / "joern")
+    # Standard container location
+    candidates.append(Path("/app/joern"))
+
+    for candidate in candidates:
+        if (candidate / "analyze.sc").exists():
+            return candidate
+    return candidates[0]
+
+
+def _prepare_profile_json(profile_path: Path, output_path: Path) -> Path:
+    """Convert YAML language profile to the JSON shape expected by analyze.sc."""
+    if profile_path.suffix.lower() == ".json":
+        return profile_path
+
+    with profile_path.open() as f:
+        raw = yaml.safe_load(f) or {}
+
+    # Normalize entry_points from list of {type: pattern} to {type: [pattern, ...]}
+    raw_entries = raw.get("entry_points", {})
+    if isinstance(raw_entries, list):
+        entry_points: dict[str, list[str]] = {}
+        for item in raw_entries:
+            if isinstance(item, dict):
+                for k, v in item.items():
+                    entry_points.setdefault(str(k), []).append(str(v))
+    elif isinstance(raw_entries, dict):
+        entry_points = {
+            str(k): [str(x) for x in (v if isinstance(v, list) else [v])]
+            for k, v in raw_entries.items()
+        }
+    else:
+        entry_points = {}
+
+    # Normalize sources from list of {type: name} to [{"type": ..., "name": ...}]
+    raw_sources = raw.get("sources", [])
+    sources: list[dict[str, str]] = []
+    if isinstance(raw_sources, list):
+        for item in raw_sources:
+            if isinstance(item, dict):
+                if "type" in item and "name" in item:
+                    sources.append({"type": str(item["type"]), "name": str(item["name"])})
+                else:
+                    for k, v in item.items():
+                        sources.append({"type": str(k), "name": str(v)})
+
+    normalized = {
+        "language": raw.get("language", "python"),
+        "frontend": raw.get("frontend", "pysrc2cpg"),
+        "entry_points": entry_points,
+        "sources": sources,
+        "sinks": raw.get("sinks", {}),
+        "import_map": raw.get("import_map", {}),
+    }
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with output_path.open("w") as f:
+        json.dump(normalized, f, indent=2)
+    return output_path
+
+
+def parse_joern_results(results_path: Path) -> list[dict[str, Any]]:
     """Parse Joern analysis results JSON."""
     if not results_path.exists():
         logger.warning("Joern results file not found", path=str(results_path))
-        return {}
+        return []
 
     try:
         with results_path.open() as f:
-            return json.load(f)
+            data = json.load(f)
+        if isinstance(data, list):
+            return data
+        if isinstance(data, dict) and isinstance(data.get("results"), list):
+            return data["results"]
+        logger.warning("Unexpected Joern results format", path=str(results_path))
+        return []
     except json.JSONDecodeError as e:
         logger.error("Failed to parse Joern results", error=str(e))
-        return {}
+        return []
 
 
 def prepare_findings_input(findings: list[Finding], output_path: Path) -> None:
@@ -169,6 +246,7 @@ def prepare_findings_input(findings: list[Finding], output_path: Path) -> None:
             "line_end": f.line_end,
             "rule_id": f.rule_id,
             "cve_ids": f.cve_ids,
+            "cwe_ids": f.cwe_ids,
             "package": {
                 "name": f.package.name,
                 "version": f.package.version,
@@ -307,8 +385,21 @@ def run_joern_analysis(
     prepare_findings_input(joern_findings, findings_input)
 
     # Step 3: Run Joern script
-    script_path = Path(__file__).parent.parent.parent / "joern" / "analyze.sc"
-    profile_path = Path(__file__).parent.parent.parent / "joern" / "profiles" / "python.yaml"
+    joern_dir = _resolve_joern_dir()
+    script_path = joern_dir / "analyze.sc"
+    custom_profile = getattr(config, "language_profile", None)
+    raw_profile_path = Path(custom_profile) if custom_profile else joern_dir / "profiles" / f"{language}.yaml"
+    if not raw_profile_path.exists():
+        raw_profile_path = joern_dir / "profiles" / "python.yaml"
+
+    if not script_path.exists():
+        logger.error("Joern script not found, marking findings as joern_failed:missing_script", script=str(script_path))
+        for f in joern_findings:
+            f.analysis_status.append("joern_failed:missing_script")
+            f.bucket = FindingBucket.AMBIGUOUS
+        return findings
+
+    profile_path = _prepare_profile_json(raw_profile_path, work_dir / "joern_profile.json")
     results_output = work_dir / "joern_results.json"
 
     script_result = run_joern_script(

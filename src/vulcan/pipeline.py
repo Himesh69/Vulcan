@@ -206,15 +206,17 @@ class Pipeline:
         stage.start()
         stage.findings_in = len(self.findings)
 
-        # Determine if API key is available
+        # Determine if API key is available (Ollama does not require one)
+        from vulcan.models import LLMProvider
         has_api_key = bool(
-            self.config.llm.openai_api_key
+            self.config.llm.provider == LLMProvider.OLLAMA
+            or self.config.llm.openai_api_key
             or self.config.llm.openrouter_api_key
         )
 
         logger.info(f"Running LLM enrichment (has_api_key={has_api_key})")
         self.findings = await enrich_findings_with_llm(
-            self.findings, self.config, workspace_path
+            self.findings, self.config, workspace_path, has_api_key=has_api_key
         )
 
         stage.finish(findings_out=len(self.findings))
